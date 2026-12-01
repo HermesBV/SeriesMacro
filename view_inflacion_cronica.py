@@ -11,6 +11,7 @@ y la hoja ``BM Inflacion anual A`` (SeriesScraper: ``semilla_IIEP_inflacion_cron
 """
 from html import escape
 import io
+import math
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -22,7 +23,8 @@ CODIGO = "iiep-inflacion-cronica"
 HOJA_PROGRAMAS = "IIEP Inflacion programas"
 HOJA_BROTES = "IIEP Inflacion brotes"
 HOJA_INFLACION = "BM Inflacion anual A"
-ACENTO = "#b4472b"
+# Acento de la ficha: un marrón que no se confunde con el rojo de Restricción (#bc2f29) en el mosaico.
+ACENTO = "#8a5a2b"
 DOI = "https://doi.org/10.1080/13600818.2025.2544259"
 MPRA = "https://mpra.ub.uni-muenchen.de/123716/"
 WALDMAN = "https://aaep.org.ar/works/works2024/4771.pdf"
@@ -34,22 +36,28 @@ CITA = (
     "https://doi.org/10.1080/13600818.2025.2544259"
 )
 CITA_WALDMAN = (
-    "Waldman, J. (2024). «Chronic inflation and the costs of not addressing an upsurge in time». Documento de "
-    "trabajo N.º 4771, Asociación Argentina de Economía Política (AAEP)."
+    "Waldman, J. (2024). «Chronic inflation and the costs of not addressing an upsurge in time». Anales de la LIX "
+    "Reunión Anual de la AAEP, N.º 4771. https://aaep.org.ar/works/works2024/4771.pdf"
 )
+ORIGEN_BROTES = (
+    "Planilla de los autores, con el criterio de Waldman (2024); el documento de 2024 cuenta 332 brotes en 125 países, "
+    "así que parece otra versión del catálogo."
+)
+PERIODO_PAPER = "1970–2020"
 RESUMEN = "46 intentos de frenar la inflación en 13 países de América Latina, 1970–2020: cuáles funcionaron y cuáles no."
 DESCRIPCION = (
     "Los 46 programas con que 13 países de América Latina intentaron frenar la inflación crónica entre 1970 y 2020, "
-    "clasificados según si lograron bajarla de forma duradera, transitoria o si fracasaron, junto con los brotes de "
-    "inflación alta que hubo en el mundo desde 1961. El artículo considera crónica la inflación de un país cuando la "
-    "interanual promedió más de 20 % en los dos años previos."
+    "clasificados según si lograron bajarla de forma duradera, transitoria o si fracasaron, junto con 286 brotes de "
+    "inflación alta registrados en 105 países desde 1961 (planilla de los autores, con el criterio de Waldman, 2024). "
+    "Para el paper, un país tiene inflación crónica si su inflación interanual promedió más de 20 % en los dos años previos."
 )
-META = "46 programas en 13 países · 286 brotes de inflación alta"
+META = "46 programas en 13 países · 286 brotes de inflación alta en 105 países"
 
 # Colores (propuesta de diseño, validados con dataviz): forma y relleno dicen el resultado.
 COLORES = {"duradera": "#049c82", "transitoria": "#3774AC", "fracaso": "#2b2b2b"}
 CRONICO = "#b4472b"
-SIN_CLASIFICAR = "#8c8c8c"
+SIN_CLASIFICAR = "#6b6b6b"
+SIN_DATO = "#b9bec0"   # trazo del rayado de los años sin dato
 RIEL = "#eef0f0"
 GRILLA = "#e6e8e8"
 # Inflación anual: menos de 20 %, 20–50, 50–100, 100–1.000, más de 1.000 %.
@@ -66,21 +74,37 @@ ROTULOS = {"ARG": "Convertibilidad", "BOL": "Nueva Política Económica", "BRA":
            "ECU": "Dolarización", "MEX": "Pacto de Solidaridad", "NIC": "Plan Lacayo", "VEN": "Agenda Venezuela"}
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
-PERIODOS = {"1960–2025": (1959.4, 2026.0), "1980–1995": (1979.6, 1996.4)}
+PERIODOS = {"1960–2025": (1959.4, 2026.0), "1980–1995": (1979.9, 1995.99)}
+# Programas cuya ancla deduce la página (la nota 10 nombra «Bolivia-1985» y «Nicaragua-1988» sin el mes).
+ANCLA_INFERIDA = {16, 17, 35, 36}
+# Años con la advertencia de Nicaragua (serie del FMI corrida un año): se marcan con †.
+NICARAGUA_DUDOSA = range(1985, 1992)
+ARGENTINA_INDEC = range(2007, 2016)
+NOTA_ARGENTINA = ("Argentina 2007–2013: IPC oficial del INDEC intervenido, que subestima la inflación. 2014–2015: Ha, "
+                  "Kose y Ohnsorge traen valores de otra fuente, no documentada.")
+NOTA_NICARAGUA = ("Nicaragua 1985–1991: la serie del FMI (vía Ha, Kose y Ohnsorge) parece corrida un año; la CEPAL "
+                  "ubica el pico de la hiperinflación en 1988 (≈14.450 %) y no en 1987, y da ≈2.945 % para 1991.")
+NOTA_ANIO_ANTERIOR = ("Promedio del año calendario anterior al lanzamiento (Banco Mundial). No es la medida del "
+                      "paper, que usa la inflación interanual mensual.")
+MARCA_NICARAGUA = "†"
+FUENTE_BROTES = "brotes: planilla de los autores, con el criterio de Waldman (2024)"
+COLUMNA_ANTERIOR = "Inflación del año anterior (promedio anual)"
+NOTA_TABLA = (f"{COLUMNA_ANTERIOR}: {NOTA_ANIO_ANTERIOR} † {NOTA_NICARAGUA} Las anclas de Bolivia 1985 y Nicaragua 1988 "
+              "son inferidas: el paper no da el mes.")
 ORDENES = ("Estabilización duradera", "Cantidad", "Nombre")
 TODOS = "Todos los países"
 ALTO_CARRIL = 38
 HALLAZGOS = (
     ("Fracasar es lo más común.", " Sólo 12 de los 46 programas bajaron la inflación de forma duradera; 8 la bajaron "
-     "por un tiempo y 26 no la bajaron."),
-    ("El dólar hace de ancla.", " En todos los programas el tipo de cambio se desacelera antes y más rápido que los "
+     "por un tiempo y 26 no lograron una baja significativa."),
+    ("El tipo de cambio hace de ancla.", " En todos los programas el tipo de cambio se desacelera antes y más rápido que los "
      "precios, y la moneda se aprecia en términos reales, aunque el programa haya elegido otra ancla."),
     ("Los que duran empiezan más sólidos.", " Arrancan con mejores cuentas fiscales y externas, muchas veces después "
      "de ajustes con caídas fuertes del PBI, y mantienen el equilibrio fiscal varios años."),
     ("Al principio se crece, pero el sector externo empeora.", " Estabilizar suele impulsar la actividad y deteriorar "
      "la cuenta corriente."),
-    ("Las transitorias terminan en devaluación,", " y la mitad de las duraderas termina igual, años después, en una "
-     "crisis cambiaria, aunque ya hayan dejado atrás la inflación crónica."),
+    ("Las transitorias terminan en devaluación,", " y la mitad de las duraderas desemboca años después en una crisis "
+     "cambiaria, aunque ya hayan dejado atrás la inflación crónica."),
 )
 
 
@@ -102,6 +126,10 @@ def preparar_programas(hoja):
         "resultado": hoja["Resultado"].map(RESULTADOS),
         "ancla": hoja["Ancla"].fillna("").astype(str).str.strip().str.lower(),
     })
+    if "Ancla inferida" in hoja:
+        datos["inferida"] = hoja["Ancla inferida"].fillna("").astype(str).str.strip().eq("Sí").to_numpy()
+    else:   # bases anteriores a la columna
+        datos["inferida"] = datos["n"].isin(ANCLA_INFERIDA)
     datos["x"] = datos["mes"].map(_anio_decimal)
     return datos.sort_values("n").reset_index(drop=True)
 
@@ -125,11 +153,13 @@ def preparar_inflacion(hoja, paises):
     if hoja is None or hoja.empty:
         return {}
     anios = pd.to_datetime(hoja.iloc[:, 0], errors="coerce").dt.year
-    fuentes = hoja["Fuente"] if "Fuente" in hoja else pd.Series([""] * len(hoja))
+    vacia = pd.Series([""] * len(hoja))
     valores = {}
     for nombre, iso3 in paises.items():
         if nombre not in hoja:
             continue
+        # Una columna «Fuente: <país>»; las bases anteriores traían una sola «Fuente» por año.
+        fuentes = hoja.get(f"Fuente: {nombre}", hoja.get("Fuente", vacia)).fillna("")
         for anio, valor, fuente in zip(anios, pd.to_numeric(hoja[nombre], errors="coerce"), fuentes):
             if pd.notna(anio) and pd.notna(valor):
                 valores[(iso3, int(anio))] = (float(valor), str(fuente))
@@ -204,19 +234,39 @@ def mes_corto(mes):
 
 
 def texto_ancla(programa):
-    ancla = programa["ancla"]
-    if ancla == "cambiaria":
-        texto = "tipo de cambio"
-    elif ancla == "otra":
-        texto = "otra (no cambiaria)"
-    else:
-        return ""
-    return texto + (" · inferida" if programa["iso3"] == "NIC" and programa["mes"].startswith("1988") else "")
+    """«Tipo de cambio» u «Otra», con «(inferida)» donde el paper no lo dice (como la v2)."""
+    texto = {"cambiaria": "Tipo de cambio", "otra": "Otra"}.get(programa["ancla"], "")
+    inferida = programa.get("inferida", int(programa["n"]) in ANCLA_INFERIDA)
+    return f"{texto} (inferida)" if texto and inferida else texto
 
 
 def inflacion_previa(programa, inflacion):
     anio = int(programa["mes"][:4]) - 1
     return anio, inflacion.get((programa["iso3"], anio), (None, ""))[0]
+
+
+def dudosa(iso3, anio):
+    """True si el año lleva la advertencia de Nicaragua (†)."""
+    return iso3 == "NIC" and anio in NICARAGUA_DUDOSA
+
+
+def marca(iso3, anio):
+    return MARCA_NICARAGUA if dudosa(iso3, anio) else ""
+
+
+def nota_inflacion(iso3, anio):
+    """La nota que corresponde a un país y año, o ''."""
+    if dudosa(iso3, anio):
+        return NOTA_NICARAGUA
+    if iso3 == "ARG" and anio in ARGENTINA_INDEC:
+        return NOTA_ARGENTINA
+    return ""
+
+
+def texto_inflacion(iso3, anio, valor):
+    if valor is None:
+        return "s/d"
+    return f"{numero(valor)} %{marca(iso3, anio)}"
 
 
 def tooltip_programa(programa, inflacion):
@@ -225,18 +275,33 @@ def tooltip_programa(programa, inflacion):
               f"{GLIFO[programa['resultado']]} {NOMBRE_RESULTADO[programa['resultado']]}"]
     anio, valor = inflacion_previa(programa, inflacion)
     if valor is not None:
-        lineas.append(f"Inflación de {anio}: {numero(valor)} %")
+        lineas.append(f"Inflación de {anio} (promedio anual): {texto_inflacion(programa['iso3'], anio, valor)}")
+        if dudosa(programa["iso3"], anio):
+            lineas.append(_partir(f"{MARCA_NICARAGUA} {NOTA_NICARAGUA}"))
     ancla = texto_ancla(programa)
     if ancla:
-        lineas.append(f"Ancla: {ancla}")
+        lineas.append(f"Ancla: {ancla.lower()}")
     return "<br>".join(lineas)
+
+
+def _partir(texto, ancho=56):
+    """Parte una nota larga en renglones para el tooltip de Plotly (no corta solo)."""
+    renglones, actual = [], ""
+    for palabra in texto.split():
+        if actual and len(actual) + 1 + len(palabra) > ancho:
+            renglones.append(actual)
+            actual = palabra
+        else:
+            actual = f"{actual} {palabra}".strip()
+    renglones.append(actual)
+    return "<span style='font-size:11px'>" + "<br>".join(escape(r) for r in renglones) + "</span>"
 
 
 def tooltip_brote(brote):
     if brote["cronica"] == 1:
-        texto = "Empieza un brote de inflación alta<br>que se volvió crónico (más de 3,5 años)"
+        texto = "Empieza un brote de inflación alta<br>que se vuelve crónico"
     elif brote["cronica"] == 0:
-        texto = "Empieza un brote de inflación alta<br>que no se volvió crónico"
+        texto = "Empieza un brote de inflación alta<br>no crónico"
     else:
         texto = "Empieza un brote de inflación alta<br>(sin clasificar)"
     return f"<b>{escape(brote['pais'])} · {mes_largo(brote['mes'])}</b><br>{texto}"
@@ -258,7 +323,7 @@ def _icono(resultado, tam=14):
 def _triangulo(tipo):
     color = SIN_CLASIFICAR if tipo == "sin" else CRONICO
     relleno = color if tipo == "cronico" else "#fff"
-    guion = " stroke-dasharray='2 1.5'" if tipo == "sin" else ""
+    guion = ""
     return (f"<svg class='ic-icono' width='12' height='10' viewBox='0 0 12 10' aria-hidden='true'><path d='M1 1 H11 L6 9 Z' "
             f"fill='{relleno}' stroke='{color}' stroke-width='1.6' stroke-linejoin='round'{guion}/></svg>")
 
@@ -281,7 +346,10 @@ def _estilos():
         .ic-caja {{ display: inline-block; width: 18px; height: 10px; border-radius: 2px; }}
         .ic-icono {{ flex: none; vertical-align: -2px; }}
         .ic-deslizar {{ display: none; font-size: 0.8rem; color: #6b6b6b; }}
-        .ic-tabla-marco {{ max-height: 640px; overflow: auto; border: 1px solid #E3E3E3; border-radius: 8px; }}
+        .ic-tabla-marco {{ border: 1px solid #E3E3E3; border-radius: 8px; margin-bottom: 0.4rem; }}
+        .ic-pie-tabla {{ font-size: 0.8rem; color: #6b6b6b; line-height: 1.5; margin: 0 0 1.9rem 0; max-width: 62rem; }}
+        .ic-rayado {{ display: inline-block; width: 18px; height: 10px; border-radius: 2px; border: 1px solid #d5d9da;
+                      background: repeating-linear-gradient(135deg, #ffffff 0 2px, {SIN_DATO} 2px 3.5px); }}
         .ic-tabla {{ width: 100%; border-collapse: collapse; font-size: 0.86rem; }}
         .ic-tabla th {{ position: sticky; top: 0; background: #F7F7F7; text-align: left; font-weight: 600; color: #31333F;
                         padding: 0.45rem 0.7rem; border-bottom: 1px solid #E3E3E3; z-index: 1; }}
@@ -302,15 +370,26 @@ def _estilos():
         .ic-grilla td {{ padding: 0.22rem 0.4rem; border-bottom: 1px solid #F2F2F2; vertical-align: middle; }}
         .ic-grilla td:first-child {{ white-space: nowrap; padding-right: 1rem; }}
         .ic-grilla td.ic-celda {{ min-width: 3.2rem; line-height: 0; }}
-        .ic-g {{ display: inline-block; width: 9px; height: 9px; margin: 1px 2px 1px 0; border: 1.5px solid {CRONICO}; }}
+        .ic-g {{ display: inline-block; position: relative; width: 9px; height: 9px; margin: 1px 2px 1px 0;
+                 border: 1.5px solid {CRONICO}; cursor: pointer; outline: none; }}
         .ic-g.cr {{ background: {CRONICO}; }}
-        .ic-g.sc {{ border: 1.5px dashed {SIN_CLASIFICAR}; }}
+        .ic-g.sc {{ border: 1.5px solid {SIN_CLASIFICAR}; background: #e9eaea; }}
+        /* La fecha de cada brote, visible al tocar (foco) o al pasar el cursor: el «title» no se ve en el celular. */
+        .ic-g[data-t]:hover::after, .ic-g[data-t]:focus::after {{
+            content: attr(data-t); position: absolute; left: 50%; bottom: 150%; transform: translateX(-50%);
+            background: #FFFFFF; color: #000000; border: 1px solid #D0D0D0; border-radius: 4px; padding: 3px 6px;
+            font-size: 0.75rem; line-height: 1.3; white-space: nowrap; font-style: normal; z-index: 5;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12); }}
+        .ic-g:focus {{ box-shadow: 0 0 0 2px {utils.COLOR_SLIDER_BORDE}; }}
+        .ic-grilla-nota {{ font-size: 0.8rem; color: #545454; margin: 0.3rem 0 0.4rem 0; }}
         .ic-definiciones p {{ font-size: 0.86rem; color: #2b2b2b; line-height: 1.55; margin: 0.15rem 0 0.6rem 0; }}
+        .ic-definiciones .iiep-definiciones {{ max-width: 62rem; }}
+        .ic-notas {{ margin: 0.2rem 0 0 0; padding-left: 1.1rem; }}
         .ic-definiciones a {{ color: {utils.COLOR_SLIDER_BORDE}; font-weight: 600; text-decoration: none; }}
-        .st-key-ic_descargas div[data-testid="stLinkButton"] a {{
+        .st-key-iiep_descargas div[data-testid="stLinkButton"] a {{
             background-color: #FFFFFF !important; border: 1.5px solid {utils.COLOR_SLIDER_BORDE} !important;
             white-space: nowrap; }}
-        .st-key-ic_descargas div[data-testid="stLinkButton"] a p {{ color: {utils.COLOR_SLIDER_BORDE} !important; }}
+        .st-key-iiep_descargas div[data-testid="stLinkButton"] a p {{ color: {utils.COLOR_SLIDER_BORDE} !important; }}
         @media (max-width: 900px) {{
             .ic-kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
         }}
@@ -329,6 +408,8 @@ def _estilos():
             .ic-tabla td.ic-movil {{ display: block; }}
             .ic-tabla td.ic-movil-icono {{ display: block; text-align: right; }}
             .ic-tabla .ic-sub {{ color: #6b6b6b; font-size: 0.8rem; }}
+            .ic-grilla td:first-child, .ic-grilla th:first-child {{ position: sticky; left: 0; background: #FFFFFF; z-index: 1; }}
+            .ic-grilla th:first-child {{ z-index: 2; }}
         }}
         </style>
         """,
@@ -359,9 +440,10 @@ def _tarjetas(c):
     porcentaje = round(100 * c["duradera"] / c["programas"]) if c["programas"] else 0
     sin = (" · uno por país, salvo " + " y ".join(c["sin_duradera"])) if c["sin_duradera"] else ""
     tarjetas = (
-        ("Programas de estabilización", c["programas"], f"en {c['paises']} países, {c['desde']}–{c['hasta']}", "#545454"),
+        ("Programas de estabilización", c["programas"], f"en {c['paises']} países, {PERIODO_PAPER}", "#545454"),
         ("Lograron una baja duradera", c["duradera"], f"{porcentaje} %{sin}", COLORES["duradera"]),
-        ("Fracasaron", c["fracaso"], "no bajaron la inflación ni en 18 meses", COLORES["fracaso"]),
+        ("Fracasaron", c["fracaso"], "no lograron una baja significativa a los 18 meses, o el programa fue reemplazado",
+         COLORES["fracaso"]),
         ("Brotes de inflación alta", c["brotes"],
          f"en {c['paises_brotes']} países desde {c['desde_brotes']}; {c['cronicos']} se volvieron crónicos", CRONICO),
     )
@@ -374,14 +456,18 @@ def _tarjetas(c):
 
 
 def _leyenda(con_inflacion):
-    partes = [f"<span>{_icono(r)} {NOMBRE_RESULTADO[r].replace('Estabilización ', '').capitalize()}</span>"
+    """Dos renglones fijos: marcas y brotes; inflación anual con sus clases y «sin dato»."""
+    marcas = [f"<span>{_icono(r)} {NOMBRE_RESULTADO[r].replace('Estabilización ', '').capitalize()}</span>"
               for r in ("fracaso", "transitoria", "duradera")]
-    partes += ["<span class='ic-sep'></span>", f"<span>{_triangulo('cronico')} Brote que se volvió crónico</span>",
-               f"<span>{_triangulo('no')} no crónico</span>"]
+    marcas += ["<span class='ic-sep'></span>", f"<span>{_triangulo('cronico')} Brote de inflación alta crónico</span>",
+               f"<span>{_triangulo('no')} no crónico</span>", f"<span>{_triangulo('sin')} sin clasificar</span>"]
+    html = f"<div class='ic-leyenda'>{''.join(marcas)}</div>"
     if con_inflacion:
-        partes += ["<span class='ic-sep'></span>", "<span>Inflación anual</span>"]
-        partes += [f"<span><i class='ic-caja' style='background:{color}'></i> {texto}</span>" for color, texto in CLASES]
-    st.markdown(f"<div class='ic-leyenda'>{''.join(partes)}</div>", unsafe_allow_html=True)
+        clases = ["<span>Inflación anual</span>"]
+        clases += [f"<span><i class='ic-caja' style='background:{color}'></i> {texto}</span>" for color, texto in CLASES]
+        clases.append("<span><i class='ic-rayado'></i> sin dato</span>")
+        html += f"<div class='ic-leyenda'>{''.join(clases)}</div>"
+    st.markdown(html, unsafe_allow_html=True)
 
 
 def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resultado="Todos", marcado=None):
@@ -398,17 +484,24 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
         fig.add_shape(type="rect", x0=1960, x1=2026, y0=i - alto / 2, y1=i + alto / 2, layer="below",
                       line=dict(width=0), fillcolor=RIEL)
 
-    # Franja: clase de inflación por país y año; sin dato queda el riel y el tooltip lo dice.
+    # Franja: clase de inflación por país y año; los años sin dato van rayados y el tooltip lo dice.
     anios = list(range(1960, 2026))
     if inflacion:
-        z, texto = [], []
-        for iso3 in orden:
+        z, texto, huecos = [], [], []
+        for i, iso3 in enumerate(orden):
             fila_z, fila_t = [], []
             for anio in anios:
                 valor, fuente = inflacion.get((iso3, anio), (None, ""))
                 fila_z.append(clase(valor))
-                dato = f"{numero(valor)} %" if valor is not None else "sin dato"
-                fila_t.append(f"<b>{escape(nombres[iso3])}, {anio}</b><br>Inflación anual: {dato}")
+                lineas = [f"<b>{escape(nombres[iso3])}, {anio}</b>",
+                          f"Inflación anual: {texto_inflacion(iso3, anio, valor) if valor is not None else 'sin dato'}"]
+                if valor is not None and fuente:
+                    lineas.append(f"<span style='font-size:11px'>{escape(_fuente(fuente))}</span>")
+                if nota_inflacion(iso3, anio):
+                    lineas.append(_partir(nota_inflacion(iso3, anio)))
+                fila_t.append("<br>".join(lineas))
+                if valor is None:
+                    huecos.append((i, anio))
             z.append(fila_z)
             texto.append(fila_t)
         escala = []
@@ -419,6 +512,17 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
             zmin=-0.5, zmax=4.5, showscale=False, ygap=ALTO_CARRIL - 16, xgap=0,
             hovertemplate="%{customdata}<extra></extra>", hoverongaps=True,
         ))
+        if huecos:
+            xs, ys = [], []
+            for i, anio in huecos:
+                y0, y1 = i - alto / 2, i + alto / 2
+                xs += [anio, anio + 1, anio + 1, anio, anio, None]
+                ys += [y0, y0, y1, y1, y0, None]
+            fig.add_trace(go.Scatter(
+                x=xs, y=ys, mode="lines", fill="toself", line=dict(width=0), hoverinfo="skip", showlegend=False,
+                fillcolor="rgba(255,255,255,1)", fillpattern=dict(shape="/", fgcolor=SIN_DATO, bgcolor="#FFFFFF",
+                                                                  size=6, solidity=0.35),
+            ))
 
     def opacidad(filas, mira_resultado=True):
         valores = []
@@ -429,7 +533,9 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
             valores.append(1.0 if visible else 0.22)
         return valores
 
-    filas = programas.to_dict("records")
+    # Sólo las marcas del período: en la lupa no asoman medios discos ni rótulos de afuera.
+    inicio = float(math.ceil(desde))   # 1980 en la lupa: nada de diciembre de 1979 asomando en el borde
+    filas = [f for f in programas.to_dict("records") if inicio <= f["x"] < hasta]
     fig.add_trace(go.Scatter(
         x=[f["x"] for f in filas], y=[carril[f["iso3"]] for f in filas], mode="markers", hoverinfo="skip",
         marker=dict(symbol="circle", size=17, color="#FFFFFF", line=dict(width=0)), showlegend=False,
@@ -457,7 +563,10 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
         )
         if res == "duradera":
             rotulos = [ROTULOS.get(f["iso3"], f["mes"][:4]) for f in grupo]
-            traza.update(mode="markers+text", text=rotulos, textposition="middle right",
+            # Cerca del borde derecho el rótulo va a la izquierda del disco, para que no se corte.
+            margen = 2.4 if periodo != "1960–2025" else 7
+            posiciones = ["middle left" if f["x"] > hasta - margen else "middle right" for f in grupo]
+            traza.update(mode="markers+text", text=rotulos, textposition=posiciones, cliponaxis=True,
                          textfont=dict(size=12, color=["rgba(0,0,0,%s)" % o for o in ops], weight=600,
                                        shadow="1px 1px 2px #fff, -1px -1px 2px #fff, 1px -1px 2px #fff, -1px 1px 2px #fff"))
         else:
@@ -465,7 +574,8 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
         fig.add_trace(go.Scatter(**traza))
 
     # Brotes de los 13 países, encima de la franja.
-    propios = brotes[brotes["iso3"].isin(carril)].to_dict("records") if len(brotes) else []
+    propios = ([b for b in brotes[brotes["iso3"].isin(carril)].to_dict("records") if inicio <= b["x"] < hasta]
+               if len(brotes) else [])
     for tipo, simbolo, color in (("cronico", "triangle-down", CRONICO), ("no", "triangle-down-open", CRONICO),
                                  ("sin", "triangle-down-open", SIN_CLASIFICAR)):
         grupo = [b for b in propios if (b["cronica"] == 1 if tipo == "cronico" else b["cronica"] == 0 if tipo == "no"
@@ -474,7 +584,7 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
             continue
         fig.add_trace(go.Scatter(
             x=[b["x"] for b in grupo], y=[carril[b["iso3"]] - 0.4 for b in grupo], mode="markers", showlegend=False,
-            marker=dict(symbol=simbolo, size=10, color=color, line=dict(width=1.6, color=color),
+            marker=dict(symbol=simbolo, size=10 if tipo != "sin" else 11, color=color, line=dict(width=1.6, color=color),
                         opacity=opacidad(grupo, False)),
             customdata=[tooltip_brote(b) for b in grupo], hovertemplate="%{customdata}<extra></extra>",
             selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)),
@@ -508,12 +618,12 @@ def figura_linea(programas, brotes, inflacion, orden, periodo, pais=TODOS, resul
 
 def figura_decadas(tabla):
     fig = go.Figure()
-    for columna, nombre, color in (("cronicos", "Se volvieron crónicos", CRONICO),
+    for columna, nombre, color in (("cronicos", "Crónicos", CRONICO),
                                    ("no_cronicos", "No crónicos", CLASES[1][0]),
                                    ("sin_clasificar", "Sin clasificar", "#c4c7c7")):
         fig.add_trace(go.Bar(
             x=tabla["etiqueta"], y=tabla[columna], name=nombre, marker=dict(color=color, line=dict(color="#FFFFFF", width=2)),
-            customdata=tabla["total"], hovertemplate=f"%{{x}} · %{{y}} {nombre.lower()} de %{{customdata}}<extra></extra>",
+            customdata=tabla["total"], hovertemplate=f"%{{x}} · %{{y}} brotes {nombre.lower()} de %{{customdata}}<extra></extra>",
         ))
     fig.add_trace(go.Scatter(x=tabla["etiqueta"], y=tabla["total"], mode="text", text=tabla["total"],
                              textposition="top center", hoverinfo="skip", showlegend=False,
@@ -552,25 +662,26 @@ def tabla_html(programas, inflacion, marcado=None):
         anio, valor = inflacion_previa(p, inflacion)
         nombre = escape(p["nombre"]) if p["nombre"] else "<span class='ic-tenue'>sin nombre</span>"
         res = p["resultado"]
-        corto = NOMBRE_RESULTADO[res].replace("Estabilización ", "").capitalize()
+        corto = NOMBRE_RESULTADO[res]
         ancla = texto_ancla(p)
         clase_fila = " class='ic-marcada'" if p["n"] == marcado else ""
         filas.append(
             f"<tr{clase_fila}><td>{escape(p['pais'])}</td><td class='ic-fecha'>{mes_corto(p['mes'])}</td>"
-            f"<td>{nombre}</td><td class='ic-res'>{_icono(res)} {corto}</td><td>{escape(ancla.capitalize())}</td>"
-            f"<td class='ic-num'>{numero(valor) + ' %' if valor is not None else '<span class=ic-tenue>s/d</span>'}</td>"
+            f"<td>{nombre}</td><td class='ic-res'>{_icono(res)} {corto}</td><td>{escape(ancla)}</td>"
+            f"<td class='ic-num'>{texto_inflacion(p['iso3'], anio, valor) if valor is not None else '<span class=ic-tenue>s/d</span>'}</td>"
             f"<td class='ic-movil'><b>{nombre}</b><div class='ic-sub'>{escape(p['pais'])} · {mes_corto(p['mes'])} · {corto}"
             f"</div></td><td class='ic-movil-icono'>{_icono(res, 16)}</td></tr>"
         )
     return ("<div class='ic-tabla-marco'><table class='ic-tabla'><thead><tr><th>País</th><th>Fecha</th><th>Programa</th>"
-            "<th>Resultado</th><th>Ancla</th><th class='ic-num'>Inflación del año previo</th></tr></thead><tbody>"
-            + "".join(filas) + "</tbody></table></div>")
+            f"<th>Resultado</th><th>Ancla</th><th class='ic-num'>{COLUMNA_ANTERIOR}</th></tr></thead><tbody>"
+            + "".join(filas) + "</tbody></table></div>"
+            f"<div class='ic-pie-tabla'>{escape(NOTA_TABLA)}</div>")
 
 
 def grilla_html(brotes, destacados):
     decadas = sorted((brotes["anio"] // 10 * 10).unique())
     ultimo = int(brotes["anio"].max())
-    cabecera = "".join(f"<th>{d}s</th>" if d + 9 <= ultimo else f"<th>{d}–{str(ultimo)[-2:]}</th>" for d in decadas)
+    cabecera = "".join(f"<th>{d}–{str(min(d + 9, ultimo))[-2:]}</th>" for d in decadas)
     filas = []
     clases = {1: ("cr", "crónico"), 0: ("nc", "no crónico")}
     for pais, grupo in sorted(brotes.groupby("pais"), key=lambda par: par[0]):
@@ -580,7 +691,9 @@ def grilla_html(brotes, destacados):
             glifos = []
             for b in del_decada.to_dict("records"):
                 css, texto = clases.get(b["cronica"], ("sc", "sin clasificar"))
-                glifos.append(f"<i class='ic-g {css}' title='{escape(pais)}: {mes_corto(b['mes'])} ({texto})'></i>")
+                rotulo = escape(f"{pais}: {mes_corto(b['mes'])} ({texto})", quote=True)
+                glifos.append(f"<i class='ic-g {css}' tabindex='0' role='img' aria-label='{rotulo}' "
+                              f"data-t='{rotulo}'></i>")
             celdas.append(f"<td class='ic-celda'>{''.join(glifos)}</td>")
         nombre = f"<b>{escape(pais)}</b>" if pais in destacados else escape(pais)
         filas.append(f"<tr><td>{nombre}</td>{''.join(celdas)}</tr>")
@@ -588,93 +701,172 @@ def grilla_html(brotes, destacados):
             + "".join(filas) + "</tbody></table></div>")
 
 
-def excel(programas, brotes, inflacion, paises):
-    """Libro de descarga: programas, brotes, inflación anual y definiciones; meses como texto «aaaa-mm»."""
+def _fuente(fuente):
+    """Nombre corto de la fuente; las bases anteriores la decían larga («Banco Mundial, WDI (…)»)."""
+    if "Kose" in fuente:
+        return "Ha, Kose y Ohnsorge (Banco Mundial)"
+    if "WDI" in fuente:
+        return "WDI (Banco Mundial)"
+    return fuente
+
+
+def tablas_descarga(programas, brotes, inflacion, paises, armado=""):
+    """Las hojas del Excel, con los mismos nombres, columnas y anchos que la v2."""
+    registros = programas.to_dict("records")
+    anteriores = [inflacion_previa(p, inflacion) for p in registros]
     hoja_programas = pd.DataFrame({
         "N.º": programas["n"], "País": programas["pais"], "ISO3": programas["iso3"], "Mes": programas["mes"],
         "Programa": programas["nombre"], "Resultado": programas["resultado"].map(NOMBRE_RESULTADO),
-        "Ancla": [texto_ancla(p) for p in programas.to_dict("records")],
-        "Inflación del año previo (%)": [inflacion_previa(p, inflacion)[1] for p in programas.to_dict("records")],
+        "Ancla": [texto_ancla(p) for p in registros],
+        f"{COLUMNA_ANTERIOR} (%)": [valor for _, valor in anteriores],
+        "Nota": [f"{MARCA_NICARAGUA} ver Nicaragua 1985–1991 en Definiciones" if marca(p["iso3"], anio) else ""
+                 for p, (anio, _) in zip(registros, anteriores)],
     })
     hoja_brotes = pd.DataFrame({
         "País": brotes["pais"], "ISO3": brotes["iso3"], "País en la planilla": brotes["pais_original"],
         "Región": brotes["region"], "Mes": brotes["mes"],
         "Clasificación": brotes["cronica"].map({1: "Crónico", 0: "No crónico"}).fillna("Sin clasificar"),
     })
-    anios = sorted({anio for _, anio in inflacion})
-    filas = []
-    for anio in anios:
-        fila = {"Año": anio}
-        fuente = ""
-        for nombre, iso3 in paises.items():
-            valor, fuente_pais = inflacion.get((iso3, anio), (None, ""))
-            fila[nombre] = valor
-            fuente = fuente or fuente_pais
-        fila["Fuente"] = fuente
-        filas.append(fila)
-    hoja_inflacion = pd.DataFrame(filas)
-    definiciones = pd.DataFrame(DEFINICIONES, columns=["Concepto", "Definición"])
+    nombres = {iso3: nombre for nombre, iso3 in paises.items()}
+    orden = {iso3: posicion for posicion, iso3 in enumerate(paises.values())}
+    filas = [{"País": nombres.get(iso3, iso3), "ISO3": iso3, "Año": anio, "Inflación anual (%)": valor,
+              "Fuente": _fuente(fuente),
+              "Nota": f"{marca(iso3, anio) or '*'} ver Definiciones" if nota_inflacion(iso3, anio) else ""}
+             for (iso3, anio), (valor, fuente) in sorted(inflacion.items(), key=lambda par: (orden.get(par[0][0], 99), par[0][1]))]
+    hoja_inflacion = pd.DataFrame(filas, columns=["País", "ISO3", "Año", "Inflación anual (%)", "Fuente", "Nota"])
+    definiciones = [("Cómo citar", CITA), ("Planilla de brotes", CITA_WALDMAN), *DEFINICIONES,
+                    *(("Nota", nota) for nota in NOTAS_DATOS), ("Fuentes", f"{FUENTES_PROGRAMAS} {ORIGEN_BROTES}"),
+                    ("Armado", armado)]
+    return {"Programas": hoja_programas, "Brotes": hoja_brotes, "Inflación anual": hoja_inflacion,
+            "Definiciones": pd.DataFrame(definiciones, columns=["Concepto", "Definición"])}
+
+
+ANCHOS = {"Programas": (6, 20, 6, 9, 52, 26, 24, 22, 40), "Brotes": (30, 6, 30, 48, 9, 16),
+          "Inflación anual": (20, 6, 7, 18, 38, 22), "Definiciones": (36, 120)}
+
+
+def excel(programas, brotes, inflacion, paises, armado=""):
+    """Libro de descarga: programas, brotes, inflación anual (larga, con la fuente por país y año) y definiciones.
+
+    Los meses van como texto «aaaa-mm»; columnas con ancho fijo y la fila de títulos inmovilizada.
+    """
+    from openpyxl.styles import Alignment
+    from openpyxl.utils import get_column_letter
     salida = io.BytesIO()
     with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
-        hoja_programas.to_excel(escritor, sheet_name="Programas", index=False)
-        hoja_brotes.to_excel(escritor, sheet_name="Brotes", index=False)
-        hoja_inflacion.to_excel(escritor, sheet_name="Inflación anual", index=False)
-        definiciones.to_excel(escritor, sheet_name="Definiciones", index=False)
+        for nombre, tabla in tablas_descarga(programas, brotes, inflacion, paises, armado).items():
+            tabla.to_excel(escritor, sheet_name=nombre, index=False)
+            hoja = escritor.sheets[nombre]
+            hoja.freeze_panes = "A2"
+            for posicion, ancho in enumerate(ANCHOS[nombre], 1):
+                hoja.column_dimensions[get_column_letter(posicion)].width = ancho
+            if nombre == "Definiciones":
+                for (celda,) in hoja.iter_rows(min_row=2, min_col=2, max_col=2):
+                    celda.alignment = Alignment(wrap_text=True, vertical="top")
     return salida.getvalue()
 
 
+def _csv(tabla):
+    """CSV como la v2: UTF-8 con BOM, coma y punto decimal."""
+    return ("\ufeff" + tabla.to_csv(index=False, lineterminator="\n")).encode("utf-8")
+
+
+def csv_programas(programas, inflacion):
+    registros = programas.to_dict("records")
+    anteriores = [inflacion_previa(p, inflacion) for p in registros]
+    return _csv(pd.DataFrame({
+        "n": programas["n"], "pais": programas["pais"], "iso3": programas["iso3"], "mes": programas["mes"],
+        "programa": programas["nombre"], "resultado": programas["resultado"],
+        "ancla": [p["ancla"] or "" for p in registros],
+        "ancla_inferida": [int(bool(p.get("inferida", False))) for p in registros],
+        "inflacion_anio_anterior_promedio": [valor for _, valor in anteriores],
+        "nota": ["Nicaragua 1985-1991: serie corrida un año" if marca(p["iso3"], anio) else ""
+                 for p, (anio, _) in zip(registros, anteriores)],
+    }))
+
+
+def csv_brotes(brotes):
+    return _csv(pd.DataFrame({
+        "mes": brotes["mes"], "pais": brotes["pais"], "iso3": brotes["iso3"], "pais_planilla": brotes["pais_original"],
+        "region": brotes["region"], "cronica": brotes["cronica"].astype("Int64"),
+    }))
+
+
+# Definiciones comunes a la v1 y la v2 (correcciones de las revisiones, §1): el texto es el de
+# DEFINICIONES de src/inflacion_datos.ts de la v2, letra por letra.
 DEFINICIONES = (
-    ("Cómo citar", CITA),
     ("Programa de estabilización", "Conjunto coordinado de políticas fiscales, monetarias, cambiarias y de ingresos "
-     "anunciado para frenar la inflación de golpe. El artículo reúne 46, de 1970 a 2020, en países con inflación "
-     "crónica. No incluye las desinflaciones sin un programa integral anunciado, como las de Chile, Colombia y "
-     "Paraguay en los años noventa."),
-    ("Inflación crónica (artículo)", "La inflación interanual de un país promedió más de 20 % en los dos años previos al "
-     "programa. Sólo cuentan los programas lanzados en esa situación."),
+     "anunciado para frenar la inflación de golpe. El paper reúne 46, de 1970 a 2020, en países con inflación crónica. "
+     "No incluye las desinflaciones sin un programa integral anunciado, como las de Chile, Colombia y Paraguay en los "
+     "años noventa."),
+    ("Inflación crónica (en el paper)", "Un país tiene inflación crónica si su inflación interanual promedió más de "
+     "20 % en los dos años previos al programa. Sólo cuentan los programas lanzados en esa situación."),
     ("Fracaso", "A los 18 meses la inflación no bajó al menos un tercio respecto del mes previo al programa, la "
      "anualizada de los meses 14 a 18 seguía arriba de 100 % o el programa fue reemplazado."),
     ("Estabilización transitoria", "Pasó la prueba de los 18 meses pero no sostuvo la baja cinco años."),
     ("Estabilización duradera", "Pasó la prueba de los 18 meses y, cinco años después, no fue reemplazado y la "
-     "inflación promedio del quinto año estaba por debajo de 20 % (o seguía bajando y quedó debajo de 20 % en los "
-     "tres años siguientes, como en Uruguay 1990)."),
-    ("Ancla", "Cambiaria: el programa fijó o pautó el tipo de cambio (29 programas). Otra: anclas monetarias, de "
-     "ingresos o inmovilización de activos (17, nota 10 del artículo). Nicaragua 1988: la nota no da el mes; se asigna "
-     "«otra» al programa de febrero (conversión monetaria del Decreto 306, que inmoviliza depósitos) y «cambiaria» al "
-     "de junio. Es una inferencia, no una cita del artículo."),
-    ("Brote de inflación alta", "Mes en que la inflación interanual de un país que venía de al menos 18 meses por "
-     "debajo de 20 % llega al 20 %. Planilla de los autores con el criterio del catálogo de " + CITA_WALDMAN +
-     " La planilla (286 brotes hasta 2022) parece una versión anterior del catálogo del documento (332 hasta 2024)."),
-    ("Brote crónico o no crónico", "Describe el episodio que empieza con el brote: crónico si la inflación se quedó "
-     "arriba de 20 % más de 24 meses (el episodio dura más de 3,5 años); no crónico si volvió antes a inflación baja; "
-     "sin clasificar si empezó tarde o faltan datos (4 casos). No es el «crónico» del artículo, que describe al país."),
-    ("Por qué faltan brotes en los años sesenta a ochenta", "Argentina, Brasil, Chile y Uruguay ya tenían inflación alta "
-     "desde antes de 1960: el catálogo sólo registra un brote cuando un país viene de inflación baja."),
-    ("Inflación anual", "Variación del promedio anual del índice de precios al consumidor. De 1970 a 2024, Ha, Kose y "
-     "Ohnsorge, «A Cross-Country Database of Inflation» (Banco Mundial); fuera de ese rango, World Development "
-     "Indicators (FP.CPI.TOTL.ZG). Sin empalmes ni interpolación: un año sin dato queda vacío."),
-    ("Argentina 2007–2015", "Es el IPC oficial del INDEC intervenido, que subestima la inflación de esos años."),
-    ("Nicaragua 1985–1990", "El FMI (vía Ha, Kose y Ohnsorge) ubica el pico de la hiperinflación en 1987; la CEPAL, en "
-     "1988 (≈14.450 %). Los valores parecen corridos un año."),
+     "inflación promedio del quinto año estaba por debajo de 20 % (o al menos un tercio más baja que a los 18 meses y "
+     "debajo de 20 % dentro de los tres años siguientes, como en Uruguay 1990)."),
+    ("Ancla", "Cambiaria: el programa fijó o pautó el tipo de cambio (29 programas). Otra: agregados monetarios o manejo "
+     "de la oferta de dinero, inmovilización de activos, metas de inflación (tasa) o ajuste fiscal sin ancla nominal "
+     "explícita (17; nota 10 del paper). Las anclas de Bolivia 1985 y Nicaragua 1988 son inferidas."),
+    ("Brote de inflación alta", "El mes en que un país que venía con al menos 18 meses de inflación interanual menor "
+     "a 20 % llega al 20 %. " + ORIGEN_BROTES),
+    ("Brote crónico o no crónico", "Crónico: la inflación se quedó por encima del 20 %, con idas y vueltas, más de 24 "
+     "meses. No crónico: volvió antes a inflación baja. Sin clasificar: empezó tarde o faltan datos (4 casos). Este "
+     "«crónico» describe el episodio, no el país: es una noción distinta de la inflación crónica del paper."),
+    ("Qué brotes se cuentan", "Un brote se cuenta sólo cuando el país viene de inflación baja: los que ya tenían "
+     "inflación alta (como Argentina en los ochenta) no suman brotes nuevos mientras no bajen del 20 % por 18 meses."),
+    ("Inflación anual", "Variación del promedio anual del índice de precios al consumidor. Desde 1970, Ha, Kose y "
+     "Ohnsorge, «A Cross-Country Database of Inflation» (Banco Mundial, hoja hcpi_a); fuera de su rango, World "
+     "Development Indicators (FP.CPI.TOTL.ZG). Sin empalmes ni interpolación: un año sin dato queda vacío."),
+    (COLUMNA_ANTERIOR, NOTA_ANIO_ANTERIOR),
+    ("Argentina 2007–2015", NOTA_ARGENTINA),
+    (f"Nicaragua 1985–1991 ({MARCA_NICARAGUA})", NOTA_NICARAGUA),
+)
+# Las notas del catálogo (las mismas que el JSON de la semilla; en la v1 no llegan a la base).
+NOTAS_DATOS = (
+    "Bolivia 1985 tiene dos programas. La duradera es la de septiembre, la Nueva Política Económica (Equilibra, "
+    "Documento de Trabajo N.º 4, 2023, p. 14); la de febrero es un fracaso. El ancla se dedujo de la Tabla 7, que pide "
+    "cuatro duraderas con otra ancla: otra para septiembre y cambiaria para febrero (inferida).",
+    "Nicaragua 1988 tiene dos programas, los dos fracasos. El paper cuenta uno de ellos con otra ancla sin dar el mes; "
+    "se asigna al de febrero, el de la Ley N.º 306/1988 de conversión monetaria (Tabla A.1), y cambiaria al de junio "
+    "(inferida).",
+    "«Crónica» no significa lo mismo en las dos tablas: en el paper, un país tiene inflación crónica si su inflación "
+    "interanual promedió más de 20 % en los dos años previos; en la planilla de brotes, un brote es crónico si la "
+    "inflación se quedó por encima del 20 %, con idas y vueltas, más de 24 meses.",
+    "Un brote se cuenta sólo cuando el país viene de inflación baja: los que ya tenían inflación alta (como Argentina "
+    "en los ochenta) no suman brotes nuevos mientras no bajen del 20 % por 18 meses.",
+)
+FUENTES_PROGRAMAS = (
+    "Tabla 1 (programas, fecha y nombre), Tabla 2 (resultado) y nota 10 (ancla) de Palazzo, Rapetti y Waldman (2025); "
+    "versión de trabajo MPRA 123716 (2025). El mes de la duradera de Bolivia 1985: Equilibra, Documento de Trabajo N.º 4 "
+    "(2023), p. 14."
 )
 
 
-def _definiciones(hko_ultimo):
-    items = []
-    for concepto, texto in DEFINICIONES:
-        if concepto == "Inflación anual" and hko_ultimo:
-            texto = texto.replace("1970 a 2024", f"1970 a {hko_ultimo}")
-        items.append(f"<dt>{escape(concepto)}</dt><dd>{escape(texto)}</dd>")
-    enlaces = (f"<p>Fuentes: <a href='{DOI}' target='_blank' rel='noopener noreferrer'>artículo ↗</a> · "
-               f"<a href='{MPRA}' target='_blank' rel='noopener noreferrer'>versión de trabajo abierta (MPRA) ↗</a> · "
-               f"<a href='{WALDMAN}' target='_blank' rel='noopener noreferrer'>Waldman (2024) ↗</a> · "
-               f"<a href='{HKO}' target='_blank' rel='noopener noreferrer'>base de inflación del Banco Mundial ↗</a></p>")
-    st.markdown(f"<div class='ic-definiciones'><dl class='iiep-definiciones'>{''.join(items)}</dl>{enlaces}</div>",
-                unsafe_allow_html=True)
+def _con_enlace(cita):
+    """La cita con su URL final como enlace."""
+    partes = cita.rsplit(" ", 1)
+    if len(partes) == 2 and partes[1].startswith("https://"):
+        return f"{escape(partes[0])} <a href='{partes[1]}' target='_blank' rel='noopener noreferrer'>{escape(partes[1])}</a>"
+    return escape(cita)
+
+
+def _definiciones():
+    enlace = lambda texto, url: f"<a href='{url}' target='_blank' rel='noopener noreferrer'>{escape(texto)}</a>"
+    items = "".join(f"<dt>{escape(concepto)}</dt><dd>{escape(texto)}</dd>" for concepto, texto in DEFINICIONES)
+    items += ("<dt>Notas sobre los datos</dt><dd><ul class='ic-notas'>"
+              + "".join(f"<li>{escape(nota)}</li>" for nota in NOTAS_DATOS) + "</ul></dd>")
+    items += (f"<dt>Fuentes</dt><dd>{_con_enlace(CITA)}<br>{_con_enlace(CITA_WALDMAN)}<br>{escape(FUENTES_PROGRAMAS)}<br>"
+              f"{escape(ORIGEN_BROTES)}<br>Inflación anual: {enlace('base de inflación del Banco Mundial ↗', HKO)} · "
+              f"{enlace('versión de trabajo abierta (MPRA) ↗', MPRA)} · {enlace('Waldman (2024) ↗', WALDMAN)}</dd>")
+    st.markdown(f"<div class='ic-definiciones'><dl class='iiep-definiciones'>{items}</dl></div>", unsafe_allow_html=True)
 
 
 @st.cache_data(show_spinner=False)
-def _excel(programas, brotes, inflacion_items, paises_items):
-    return excel(programas, brotes, dict(inflacion_items), dict(paises_items))
+def _excel(programas, brotes, inflacion_items, paises_items, armado):
+    return excel(programas, brotes, dict(inflacion_items), dict(paises_items), armado)
 
 
 def _clic(evento, programas, orden):
@@ -697,7 +889,7 @@ def _clic(evento, programas, orden):
 
 
 def mostrar(grupo, df_index):
-    """Detalle del grupo: lo llama ``view_iiep.show`` en lugar del flujo de series."""
+    """Detalle del grupo: ``view_iiep._detalle`` le pasa el control por ``pagina="inflacion-cronica"``."""
     _estilos()
     _cabecera(grupo)
     try:
@@ -742,11 +934,12 @@ def mostrar(grupo, df_index):
         )
     if _clic(evento, programas, orden):
         st.rerun()
-    fuente_inflacion = "; inflación anual: Banco Mundial (Ha, Kose y Ohnsorge; WDI)" if inflacion else ""
+    fuente_inflacion = "; inflación anual: Banco Mundial (Ha, Kose y Ohnsorge; WDI fuera de su rango)." if inflacion else "."
     st.markdown(
         "<div class='ic-deslizar'>Deslizá el gráfico hacia los costados para ver todos los años.</div>"
-        "<div class='iiep-nota'>Pasá el cursor por una marca para ver el programa o el brote; un clic filtra la tabla por "
-        f"ese país. Fuente: Palazzo, Rapetti y Waldman (2025), tablas 1 y 2{fuente_inflacion}.</div>",
+        "<div class='iiep-nota'>Tocá o pasá el cursor por una marca para ver el programa o el brote; un clic o un toque "
+        f"en una marca filtra la tabla. Fuente: Palazzo, Rapetti y Waldman (2025), tablas 1 y 2; {FUENTE_BROTES}"
+        f"{fuente_inflacion}</div>",
         unsafe_allow_html=True,
     )
 
@@ -766,31 +959,41 @@ def mostrar(grupo, df_index):
     if len(brotes):
         _seccion("La inflación alta en el mundo")
         st.markdown(
-            f"<div class='iiep-nota'>Cuántos brotes de inflación alta empezaron en cada década en el mundo y cuántos se "
-            f"volvieron crónicos. La década de 2020 llega hasta {c['hasta_brotes']}.</div>", unsafe_allow_html=True)
+            f"<div class='iiep-nota'>Cuántos de los brotes de inflación alta registrados en {c['paises_brotes']} países "
+            f"empezaron en cada década y cuántos se volvieron crónicos. La década de 2020 llega hasta {c['hasta_brotes']}. "
+            "Un brote se cuenta sólo cuando el país viene de inflación baja: los que ya tenían inflación alta (como "
+            "Argentina en los ochenta) no suman brotes nuevos mientras no bajen del 20 % por 18 meses. "
+            f"Fuente: {escape(ORIGEN_BROTES[0].lower() + ORIGEN_BROTES[1:])}</div>", unsafe_allow_html=True)
         barras, _ = st.columns([2, 1])
         with barras:
             st.plotly_chart(figura_decadas(por_decada(brotes)), width="stretch", config=CONFIG, key="ic_decadas")
         with st.expander(f"Ver los {c['paises_brotes']} países"):
             st.markdown(
-                f"<div class='ic-leyenda'><span><i class='ic-g cr'></i> crónico</span><span><i class='ic-g nc'></i> "
-                f"no crónico</span><span><i class='ic-g sc'></i> sin clasificar</span><span>En negrita, los "
-                f"{c['paises']} países de los programas. Pasá el cursor por un cuadrito para ver la fecha.</span></div>",
-                unsafe_allow_html=True)
+                "<div class='ic-leyenda'><span><i class='ic-g cr'></i> crónico</span><span><i class='ic-g nc'></i> "
+                "no crónico</span><span><i class='ic-g sc'></i> sin clasificar</span></div>"
+                f"<div class='ic-grilla-nota'>En negrita, los {c['paises']} países del paper. Tocá o pasá el cursor por "
+                "un cuadrito para ver la fecha del brote.</div>", unsafe_allow_html=True)
             st.markdown(grilla_html(brotes, set(programas["pais"])), unsafe_allow_html=True)
 
-    with st.container(key="ic_descargas"):
-        botones = st.columns([1, 1, 3], gap="small")
+    with st.container(key="iiep_descargas"):
+        botones = st.columns([1.1, 1.2, 1.1, 1, 0.6], gap="small")
         with botones[0]:
             st.download_button(
                 "Datos (Excel)", data=_excel(programas, brotes, tuple(sorted(inflacion.items())),
-                                             tuple(paises.items())),
+                                             tuple(paises.items()), pd.Timestamp.today().strftime("%Y-%m-%d")),
                 icon=":material/download:", file_name="IIEP_inflacion_cronica.xlsx", width="stretch",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="ic_excel",
             )
         with botones[1]:
+            st.download_button("Programas (CSV)", data=csv_programas(programas, inflacion), icon=":material/download:",
+                               file_name="IIEP_inflacion_programas.csv", mime="text/csv", width="stretch",
+                               key="ic_csv_programas")
+        with botones[2]:
+            st.download_button("Brotes (CSV)", data=csv_brotes(brotes), icon=":material/download:",
+                               file_name="IIEP_inflacion_brotes.csv", mime="text/csv", width="stretch",
+                               key="ic_csv_brotes")
+        with botones[3]:
             st.link_button("Artículo ↗", DOI, width="stretch")
 
-    hko = [anio for (_, anio), (_, fuente) in inflacion.items() if "Kose" in fuente]
     with st.expander("Definiciones y fuentes"):
-        _definiciones(max(hko) if hko else None)
+        _definiciones()

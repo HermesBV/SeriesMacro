@@ -18,8 +18,8 @@ def hoja_programas():
         (2, "Argentina", "ARG", "1991-04", "Convertibilidad", "Duradera", "Cambiaria"),
         (3, "Chile", "CHL", "1978-02", "Tablita", "Duradera", "Cambiaria"),
         (4, "Guatemala", "GTM", "1986-06", "", "Transitoria", "Cambiaria"),
-        (5, "Nicaragua", "NIC", "1988-02", None, "Fracaso", "Otra"),
-        (6, "Nicaragua", "NIC", "1988-06", None, "Fracaso", "Cambiaria"),
+        (35, "Nicaragua", "NIC", "1988-02", None, "Fracaso", "Otra"),
+        (36, "Nicaragua", "NIC", "1988-06", None, "Fracaso", "Cambiaria"),
     ]
     datos = pd.DataFrame(filas, columns=["N.º", "País", "ISO3", "Mes", "Programa", "Resultado", "Ancla"])
     datos.insert(0, "fecha", pd.to_datetime(datos["Mes"] + "-01"))
@@ -41,7 +41,9 @@ def hoja_inflacion():
         "fecha": pd.to_datetime(["1965-01-01", "1984-01-01", "1985-01-01", "1987-01-01", "1990-01-01"]),
         "Argentina": [None, 626.7, 672.2, 131.3, 2314.0], "Chile": [25.0, 19.9, 30.7, 19.9, 26.0],
         "Nicaragua": [None, 141.3, 571.4, 13109.5, 3004.1], "Guatemala": [None, 3.4, 18.7, 12.3, 41.2],
-        "Fuente": ["WDI", "HKO", "HKO", "HKO", "HKO"],
+        "Fuente: Argentina": [None, "Ha, Kose y Ohnsorge (Banco Mundial)", "Ha, Kose y Ohnsorge (Banco Mundial)",
+                              "Ha, Kose y Ohnsorge (Banco Mundial)", "Ha, Kose y Ohnsorge (Banco Mundial)"],
+        "Fuente: Chile": ["WDI (Banco Mundial)"] + ["Ha, Kose y Ohnsorge (Banco Mundial)"] * 4,
     })
 
 
@@ -56,7 +58,8 @@ class DatosTests(unittest.TestCase):
         self.assertAlmostEqual(self.programas.loc[0, "x"], 1985 + 5 / 12)
         self.assertEqual(self.programas.loc[4, "nombre"], "")
         self.assertTrue(pd.isna(self.brotes.loc[self.brotes["pais"].eq("Togo"), "cronica"]).all())
-        self.assertEqual(self.inflacion[("ARG", 1985)], (672.2, "HKO"))
+        self.assertEqual(self.inflacion[("ARG", 1985)], (672.2, "Ha, Kose y Ohnsorge (Banco Mundial)"))
+        self.assertEqual(self.inflacion[("CHL", 1965)][1], "WDI (Banco Mundial)")
         self.assertNotIn(("ARG", 1965), self.inflacion)   # sin dato: no se rellena
 
     def test_clases_de_inflacion(self):
@@ -84,12 +87,16 @@ class DatosTests(unittest.TestCase):
         texto = ic.tooltip_programa(austral, self.inflacion)
         self.assertIn("<b>Plan Austral</b>", texto)
         self.assertIn("junio de 1985", texto)
-        self.assertIn("Inflación de 1984: 626,7 %", texto)
+        self.assertIn("Inflación de 1984 (promedio anual): 626,7 %", texto)
+        nicaragua = ic.tooltip_programa(self.programas.iloc[4], self.inflacion)
+        self.assertIn("13.109,5 %†", nicaragua)
+        self.assertIn("corrida un año", nicaragua)
         self.assertIn("◉ Estabilización transitoria", texto)
         self.assertIn("Programa sin nombre", ic.tooltip_programa(self.programas.iloc[4], self.inflacion))
-        self.assertEqual(ic.texto_ancla(self.programas.iloc[4]), "otra (no cambiaria) · inferida")
-        self.assertEqual(ic.texto_ancla(self.programas.iloc[0]), "tipo de cambio")
-        self.assertIn("se volvió crónico", ic.tooltip_brote(self.brotes.iloc[0]))
+        self.assertEqual(ic.texto_ancla(self.programas.iloc[4]), "Otra (inferida)")
+        self.assertEqual(ic.texto_ancla(self.programas.iloc[0]), "Tipo de cambio")
+        self.assertIn("Ancla: otra (inferida)", nicaragua)
+        self.assertIn("que se vuelve crónico", ic.tooltip_brote(self.brotes.iloc[0]))
         self.assertIn("sin clasificar", ic.tooltip_brote(self.brotes[self.brotes["pais"].eq("Togo")].iloc[0]))
 
     def test_figura(self):
@@ -111,7 +118,11 @@ class DatosTests(unittest.TestCase):
 
     def test_tabla_filtrada(self):
         filtrados = ic.filtrar(self.programas, "Nicaragua", "Todos")
-        html = ic.tabla_html(filtrados, self.inflacion, marcado=6)
+        html = ic.tabla_html(filtrados, self.inflacion, marcado=36)
+        self.assertIn("13.109,5 %†", html)
+        self.assertIn("No es la medida del paper", html)
+        self.assertIn(ic.COLUMNA_ANTERIOR, html)
+        self.assertIn("son inferidas: el paper no da el mes", html)
         self.assertEqual(html.count("<tr class='ic-marcada'>"), 1)
         self.assertIn("sin nombre", html)
         self.assertIn("02/1988", html)
@@ -122,34 +133,81 @@ class DatosTests(unittest.TestCase):
         html = ic.grilla_html(self.brotes, {"Argentina"})
         self.assertIn("<b>Argentina</b>", html)
         self.assertIn("<th>2020–22</th>", html)
+        self.assertIn("<th>1960–69</th>", html)
+        self.assertIn("data-t='Togo: 02/1994 (sin clasificar)'", html)
         self.assertEqual(html.count("ic-g sc"), 2)
 
-    def test_excel_con_cuatro_hojas_y_meses_como_texto(self):
+    def test_excel_con_las_hojas_y_columnas_de_la_v2(self):
         paises = dict(zip(self.programas["pais"], self.programas["iso3"]))
-        libro = pd.read_excel(io.BytesIO(ic.excel(self.programas, self.brotes, self.inflacion, paises)), sheet_name=None,
-                              dtype={"Mes": str})
+        libro = pd.read_excel(io.BytesIO(ic.excel(self.programas, self.brotes, self.inflacion, paises, "2026-12-01")),
+                              sheet_name=None, dtype={"Mes": str})
         self.assertEqual(list(libro), ["Programas", "Brotes", "Inflación anual", "Definiciones"])
-        self.assertEqual(libro["Programas"]["Mes"].iloc[0], "1985-06")
-        self.assertEqual(libro["Programas"]["Inflación del año previo (%)"].iloc[0], 626.7)
+        self.assertEqual(list(libro["Programas"].columns), ["N.º", "País", "ISO3", "Mes", "Programa", "Resultado", "Ancla",
+                                                            f"{ic.COLUMNA_ANTERIOR} (%)", "Nota"])
+        programas = libro["Programas"].set_index("N.º")
+        self.assertEqual(programas.loc[1, "Mes"], "1985-06")
+        self.assertEqual(programas.loc[1, f"{ic.COLUMNA_ANTERIOR} (%)"], 626.7)
+        self.assertEqual(programas.loc[35, "Nota"], "† ver Nicaragua 1985–1991 en Definiciones")
+        self.assertEqual(programas.loc[35, "Ancla"], "Otra (inferida)")
+        self.assertEqual(list(libro["Brotes"].columns), ["País", "ISO3", "País en la planilla", "Región", "Mes", "Clasificación"])
         self.assertEqual(libro["Brotes"]["Clasificación"].tolist().count("Sin clasificar"), 2)
-        self.assertEqual(libro["Inflación anual"]["Fuente"].tolist()[0], "WDI")
-        self.assertIn("Oxford Development Studies", libro["Definiciones"]["Definición"].iloc[0])
+        inflacion = libro["Inflación anual"]
+        self.assertEqual(list(inflacion.columns), ["País", "ISO3", "Año", "Inflación anual (%)", "Fuente", "Nota"])
+        self.assertEqual(inflacion[(inflacion["ISO3"] == "CHL") & (inflacion["Año"] == 1965)]["Fuente"].iloc[0],
+                         "WDI (Banco Mundial)")
+        self.assertEqual(inflacion[(inflacion["ISO3"] == "NIC") & (inflacion["Año"] == 1987)]["Nota"].iloc[0],
+                         "† ver Definiciones")
+        definiciones = libro["Definiciones"].set_index("Concepto")["Definición"]
+        self.assertIn("Oxford Development Studies", definiciones["Cómo citar"])
+        self.assertIn("Anales de la LIX Reunión Anual", definiciones["Planilla de brotes"])
+        self.assertIn("332 brotes en 125 países", definiciones["Brote de inflación alta"])
+        self.assertEqual(definiciones["Armado"], "2026-12-01")
+        self.assertNotIn("excluye", " ".join(libro["Definiciones"]["Definición"].dropna()))
+
+    def test_csv_como_la_v2(self):
+        programas = ic.csv_programas(self.programas, self.inflacion).decode("utf-8")
+        self.assertTrue(programas.startswith("﻿n,pais,iso3,mes,programa,resultado,ancla,ancla_inferida,"
+                                             "inflacion_anio_anterior_promedio,nota\n"))
+        self.assertIn("1,Argentina,ARG,1985-06,Plan Austral,transitoria,cambiaria,0,626.7,\n", programas)
+        self.assertIn("35,Nicaragua,NIC,1988-02,,fracaso,otra,1,13109.5,Nicaragua 1985-1991: serie corrida un año", programas)
+        brotes = ic.csv_brotes(self.brotes).decode("utf-8")
+        self.assertTrue(brotes.startswith("﻿mes,pais,iso3,pais_planilla,region,cronica\n"))
+        self.assertIn("1994-02,Togo,TGO,Togo,x,\n", brotes)
+
+    def test_textos_comunes_con_la_v2(self):
+        grupo = view_iiep.GRUPOS_POR_CLAVE["inflacion-cronica"]
+        self.assertEqual(grupo.titulo, "Inflaciones crónicas y programas de estabilización")
+        self.assertEqual(grupo.color, "#8a5a2b")
+        self.assertEqual(grupo.meta, "46 programas en 13 países · 286 brotes de inflación alta en 105 países")
+        self.assertEqual(ic.HALLAZGOS[1][0], "El tipo de cambio hace de ancla.")
+        self.assertEqual(ic.PERIODO_PAPER, "1970–2020")
+
+    def test_lupa_sin_marcas_de_afuera_y_sin_dato_rayado(self):
+        orden = ic.orden_paises(self.programas, "Estabilización duradera")
+        lupa = ic.figura_linea(self.programas, self.brotes, self.inflacion, orden, "1980–1995")
+        puntos = [x for t in lupa.data if t.type == "scatter" and t.mode and "markers" in t.mode for x in (t.x or ())]
+        self.assertTrue(all(1979.9 <= x < 1996 for x in puntos if x is not None))
+        self.assertNotIn(1978 + 1 / 12, puntos)   # la Tablita de Chile queda afuera
+        rayado = [t for t in lupa.data if t.type == "scatter" and t.fill == "toself"]
+        self.assertEqual(len(rayado), 1)
+        self.assertEqual(lupa.layout.xaxis.range[1] < 1996, True)
 
 
 class GrupoTests(unittest.TestCase):
     def test_el_grupo_va_antes_del_itcrb_y_tiene_pagina_propia(self):
         claves = [g.clave for g in view_iiep.GRUPOS]
-        self.assertEqual(claves[-2:], ["inflacion-cronica", "itcrb"])
+        self.assertLess(claves.index("inflacion-cronica"), claves.index("itcrb"))
+        self.assertEqual(claves[-1], "itcrb")
         grupo = view_iiep.GRUPOS_POR_CLAVE["inflacion-cronica"]
-        self.assertIs(grupo.vista, ic.mostrar)
+        self.assertEqual(grupo.pagina, "inflacion-cronica")
         self.assertIn("286 brotes", grupo.meta)
+        self.assertNotEqual(grupo.color, view_iiep.GRUPOS_POR_CLAVE["restriccion"].color)
         self.assertIn("10.1080/13600818.2025.2544259", grupo.cita)
         self.assertEqual(grupo.codigos_fuente, (ic.CODIGO,))
 
-    def test_los_demas_grupos_siguen_con_su_flujo(self):
+    def test_los_demas_grupos_no_usan_meta(self):
         for grupo in view_iiep.GRUPOS:
             if grupo.clave != "inflacion-cronica":
-                self.assertIsNone(grupo.vista)
                 self.assertEqual(grupo.meta, "")
 
 
