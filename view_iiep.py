@@ -48,6 +48,10 @@ class GrupoIIEP:
     # Series de estado (vigentes hasta el próximo cambio): se dibujan en escalón.
     escalonado: bool = False
     decimales: int = 1
+    # Página propia en lugar del detalle genérico (p. ej. "provincial").
+    pagina: str = ""
+    # Nota metodológica breve, arriba del detalle.
+    nota_metodologica: str = ""
 
 
 AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas, Hermes Fernández y Fernando Toledo"
@@ -350,6 +354,9 @@ def _estilos():
         .iiep-otra-fecha {{ color: #7b4fa0; font-weight: 600; }}
         .iiep-kpis {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin: 0 0 1.8rem 0; }}
         .iiep-kpis.iiep-unica {{ grid-template-columns: minmax(0, 340px); }}
+        .iiep-kpis.iiep-cuatro {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }}
+        .iiep-pendiente {{ color: #bc2f29; font-weight: 600; }}
+        .iiep-metodo {{ border-left: 3px solid #E3E3E3; padding-left: 0.8rem; max-width: 62rem; line-height: 1.55; }}
         .iiep-kpi {{ border: 1px solid #E3E3E3; border-left: 4px solid var(--color); border-radius: 8px;
                      padding: 0.7rem 0.9rem; background: #FFFFFF; min-width: 0; }}
         .iiep-kpi-nombre {{ font-size: 0.8rem; color: #545454; font-weight: 600; }}
@@ -401,7 +408,7 @@ def _estilos():
         }}
         .st-key-iiep_volver div.stButton > button:hover p {{ text-decoration: underline; }}
         @media (max-width: 900px) {{
-            .iiep-kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }}
+            .iiep-kpis, .iiep-kpis.iiep-cuatro {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }}
         }}
         @media (max-width: 640px) {{
             .iiep-kpis.iiep-unica {{ grid-template-columns: minmax(0, 1fr); }}
@@ -708,6 +715,182 @@ def _detalle(grupo, df_index):
         _definiciones(filas, grupo.nota_comun)
 
 
+# --- Actividad provincial ----------------------------------------------------
+
+BASE_PROVINCIAL = pd.Timestamp("2022-06-01")
+NACIONAL_PROVINCIAL = "Nacional (agregado)"
+RANGOS_PROVINCIAL = {"5 años": 5, "Todo": None}
+VARIACIONES = {"Desde jun-2022": "base", "Interanual": "interanual"}
+
+
+def rebasar(tabla, fecha=BASE_PROVINCIAL):
+    """Cada columna dividida por su valor en `fecha` y por 100 (base `fecha` = 100)."""
+    if tabla.empty or fecha not in tabla.index:
+        return tabla.iloc[0:0]
+    return tabla.div(tabla.loc[fecha]).mul(100)
+
+
+def variaciones(tabla, tipo="base", fecha=BASE_PROVINCIAL):
+    """Variación % del último mes de cada serie, contra `fecha` o contra 12 meses antes; de mayor a menor."""
+    resultado = {}
+    for nombre, serie in tabla.items():
+        serie = serie.dropna()
+        if serie.empty:
+            continue
+        referencia = fecha if tipo == "base" else serie.index[-1] - pd.DateOffset(years=1)
+        anterior = serie.get(referencia)
+        if anterior is not None and pd.notna(anterior) and anterior != 0:
+            resultado[nombre] = (serie.iloc[-1] / anterior - 1) * 100
+    return pd.Series(resultado, dtype=float).sort_values(ascending=False)
+
+
+def porcentaje(valor):
+    """3.456 -> «+3,5 %»: con signo, salvo el cero."""
+    if valor is None or pd.isna(valor):
+        return "s/d"
+    texto = numero(valor)
+    signo = "" if texto.startswith("−") or texto == "0,0" else "+"
+    return f"{signo}{texto} %"
+
+
+def _kpis_provincial(tabla, var):
+    ultimo = tabla.dropna(how="all").index.max()
+    sin_nacional = var.drop(NACIONAL_PROVINCIAL, errors="ignore")
+    tarjetas = [
+        ("Último mes", mes_anio(ultimo), "Índice desestacionalizado", "#8c8c8c"),
+        (NACIONAL_PROVINCIAL, porcentaje(var.get(NACIONAL_PROVINCIAL)), "Variación desde jun-2022", "#1f3b73"),
+    ]
+    if not sin_nacional.empty:
+        tarjetas += [
+            (f"Mayor: {sin_nacional.index[0]}", porcentaje(sin_nacional.iloc[0]), "Variación desde jun-2022",
+             utils.COLOR_SLIDER_BORDE),
+            (f"Menor: {sin_nacional.index[-1]}", porcentaje(sin_nacional.iloc[-1]), "Variación desde jun-2022",
+             "#bc2f29"),
+        ]
+    html = "".join(
+        f"<div class='iiep-kpi' style='--color:{color}'><div class='iiep-kpi-nombre'>{escape(nombre)}</div>"
+        f"<div class='iiep-kpi-valor'>{escape(valor)}</div><div class='iiep-kpi-unidad'>{escape(pie)}</div></div>"
+        for nombre, valor, pie, color in tarjetas
+    )
+    st.markdown(f"<div class='iiep-kpis iiep-cuatro'>{html}</div>", unsafe_allow_html=True)
+
+
+def _ranking(var, titulo):
+    orden = var.sort_values()
+    colores = ["#1f3b73" if nombre == NACIONAL_PROVINCIAL else
+               (utils.COLOR_SLIDER_BORDE if valor >= 0 else "#bc2f29") for nombre, valor in orden.items()]
+    fig = go.Figure(go.Bar(
+        x=orden.values, y=orden.index, orientation="h", marker_color=colores,
+        text=[porcentaje(v) for v in orden.values], textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}: %{text}<extra></extra>",
+    ))
+    fig.update_layout(
+        separators=",.", template="plotly_white", height=24 * len(orden) + 70, showlegend=False,
+        margin=dict(l=0, r=40, t=30, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Poppins, sans-serif", color="#000000", size=12),
+        title=dict(text=titulo, font=dict(size=13, color="#545454"), x=0, xanchor="left"),
+    )
+    # Margen a cada lado para que las etiquetas «−5,4 %» no pisen los nombres en pantallas angostas.
+    minimo, maximo = min(0.0, float(orden.min())), max(0.0, float(orden.max()))
+    margen = 0.22 * (maximo - minimo or 1.0)
+    fig.update_xaxes(showgrid=True, gridcolor="#EFEFEF", zeroline=True, zerolinecolor="#9E9E9E", ticksuffix=" %",
+                     range=[minimo - (margen if minimo < 0 else 0), maximo + (margen if maximo > 0 else 0)])
+    fig.update_yaxes(tickfont=dict(size=12), automargin=True)
+    st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "locale": "es",
+                                                  "modeBarButtons": [["toImage"]]})
+
+
+def _detalle_provincial(grupo, df_index):
+    st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
+    st.markdown(
+        f"<div class='iiep-cabecera' style='--acento:{grupo.color}'>"
+        f"<div class='iiep-grupo-titulo'>{titulo_html(grupo.titulo)}</div>"
+        f"<div class='iiep-grupo-autores iiep-pendiente'>{escape(grupo.autores)}</div>"
+        f"<div class='iiep-grupo-descripcion'>{escape(grupo.descripcion)}</div></div>",
+        unsafe_allow_html=True,
+    )
+    filas = series_del_grupo(grupo, df_index)
+    if filas.empty:
+        st.info("Las series de este grupo todavía no están en la base publicada.")
+        return
+    hojas = utils.load_data_sheets(tuple(filas["Pestaña"].dropna().astype(str).unique()))
+    tabla = tabla_valores(filas, hojas)
+    if tabla.empty:
+        st.info("No hay datos para las series de este grupo.")
+        return
+    nombres = list(tabla.columns)
+    base = rebasar(tabla)
+
+    var_base = variaciones(tabla)
+    st.markdown(
+        f"<div class='iiep-seccion'>Último dato <span class='iiep-seccion-fecha'>{mes_anio(tabla.index.max())}"
+        "</span></div>", unsafe_allow_html=True)
+    _kpis_provincial(tabla, var_base)
+
+    st.markdown("<div class='iiep-seccion'>Evolución</div>", unsafe_allow_html=True)
+    clave = f"iiep_seleccion_{grupo.clave}"
+    destacadas = [grupo.etiquetas.get(i, i) for i in grupo.destacadas]
+    guardada = [n for n in st.session_state.get(clave, destacadas) if n in nombres]
+    elegidas = st.multiselect(
+        "Jurisdicciones", nombres, default=guardada, key=f"iiep_series_{grupo.clave}",
+        on_change=_guardar_seleccion, args=(grupo.clave,), placeholder="Elegí jurisdicciones",
+    )
+    elegidas = [n for n in nombres if n in (elegidas or [])]
+    columnas = st.columns([2, 3], gap="medium")
+    with columnas[0]:
+        en_base = st.toggle("Base junio 2022 = 100", value=True, key=f"iiep_base_{grupo.clave}")
+    with columnas[1]:
+        rango = st.radio("Período", list(RANGOS_PROVINCIAL), index=len(RANGOS_PROVINCIAL) - 1, horizontal=True,
+                         key=f"iiep_rango_{grupo.clave}", label_visibility="collapsed")
+    datos = base if en_base and not base.empty else tabla
+    paleta = [grupo.colores.get(i) for i in grupo.destacadas] + utils.PALETA_COLORES + [
+        "#7b4fa0", "#c9961a", "#8c8c8c", "#7cc9b8", "#6b6b6b"]
+    colores = {}
+    for nombre in elegidas:
+        id_serie = dict(zip(filas["Etiqueta"], filas["ID"])).get(nombre)
+        colores[nombre] = grupo.colores.get(id_serie) or next(
+            (c for c in paleta if c and c not in colores.values()), "#6b6b6b")
+    if elegidas:
+        texto = "Índice base junio 2022 = 100" if datos is base else _texto(filas["Unidad"].iloc[0])
+        st.markdown(f"<div class='iiep-unidad-grafico'>{escape(texto)}</div>", unsafe_allow_html=True)
+        _grafico(recortar(datos[elegidas], RANGOS_PROVINCIAL[rango]), colores)
+    else:
+        st.info("Elegí al menos una jurisdicción para graficar.")
+
+    st.markdown("<div class='iiep-seccion'>Ranking</div>", unsafe_allow_html=True)
+    etiqueta = st.radio("Variación", list(VARIACIONES), horizontal=True, key=f"iiep_ranking_{grupo.clave}",
+                        label_visibility="collapsed")
+    var = var_base if VARIACIONES[etiqueta] == "base" else variaciones(tabla, "interanual")
+    ultimo = mes_anio(tabla.index.max())
+    titulo = (f"Variación % de {ultimo} respecto de jun-2022" if VARIACIONES[etiqueta] == "base"
+              else f"Variación % interanual de {ultimo}")
+    _ranking(var, titulo)
+
+    if grupo.nota_metodologica:
+        st.markdown(f"<div class='iiep-nota iiep-metodo'>{escape(grupo.nota_metodologica)}</div>",
+                    unsafe_allow_html=True)
+
+    seleccion = datos[elegidas] if elegidas else datos
+    descarga = seleccion.rename_axis("Fecha").reset_index()
+    sufijo = "base_jun2022" if datos is base else "niveles"
+    with st.container(key="iiep_descargas"):
+        columnas = st.columns([1, 1, 2], gap="small")
+        with columnas[0]:
+            st.download_button(
+                "Datos (Excel)", data=_excel(descarga, grupo.clave[:31]), icon=":material/download:",
+                file_name=f"IIEP_{grupo.clave}_{sufijo}.xlsx", width="stretch",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        with columnas[1]:
+            st.download_button(
+                "Datos (CSV)", data=descarga.to_csv(index=False).encode("utf-8"), icon=":material/download:",
+                file_name=f"IIEP_{grupo.clave}_{sufijo}.csv", width="stretch", mime="text/csv",
+            )
+
+    with st.expander("Definición de cada serie"):
+        _definiciones(filas, grupo.nota_comun)
+
+
 def show(df_index):
     _estilos()
     clave = st.query_params.get("grupo")
@@ -716,5 +899,7 @@ def show(df_index):
         st.query_params.pop("grupo", None)
     if grupo is None:
         _mosaico(df_index)
+    elif grupo.pagina == "provincial":
+        _detalle_provincial(grupo, df_index)
     else:
         _detalle(grupo, df_index)

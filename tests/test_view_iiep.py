@@ -112,6 +112,35 @@ class IndicadoresIIEPTests(unittest.TestCase):
                 self.assertTrue(os.path.exists(ruta), ruta)
 
 
+class ActividadProvincialTests(unittest.TestCase):
+    def setUp(self):
+        fechas = pd.date_range("2022-01-01", "2026-09-01", freq="MS")
+        self.tabla = pd.DataFrame({
+            "Nacional (agregado)": [100.0 + i for i in range(len(fechas))],
+            "CABA": [50.0] * len(fechas),
+        }, index=fechas)
+
+    def test_base_junio_2022_vale_100(self):
+        base = view_iiep.rebasar(self.tabla)
+        self.assertEqual(base.loc["2022-06-01"].tolist(), [100.0, 100.0])
+        self.assertAlmostEqual(base.loc["2022-07-01", "Nacional (agregado)"], 106 / 105 * 100)
+        self.assertTrue(view_iiep.rebasar(self.tabla.loc["2023-01-01":]).empty)
+
+    def test_variaciones_desde_la_base_e_interanuales_ordenadas(self):
+        var = view_iiep.variaciones(self.tabla)
+        self.assertEqual(var.index.tolist(), ["Nacional (agregado)", "CABA"])
+        self.assertAlmostEqual(var["Nacional (agregado)"], (156 / 105 - 1) * 100)
+        self.assertEqual(var["CABA"], 0.0)
+        interanual = view_iiep.variaciones(self.tabla, "interanual")
+        self.assertAlmostEqual(interanual["Nacional (agregado)"], (156 / 144 - 1) * 100)
+
+    def test_porcentaje_con_signo(self):
+        self.assertEqual(view_iiep.porcentaje(3.456), "+3,5 %")
+        self.assertEqual(view_iiep.porcentaje(-2.06), "−2,1 %")
+        self.assertEqual(view_iiep.porcentaje(-0.01), "0,0 %")
+        self.assertEqual(view_iiep.porcentaje(None), "s/d")
+
+
 class MapaBurbujasTests(unittest.TestCase):
     def test_burbujas_con_punto_de_miles_y_sin_clasificar_gris(self):
         html = _bubble_html(pd.DataFrame({"Tema": ["Actividad", "Sin clasificar"], "Series": [5273, 12]}))
