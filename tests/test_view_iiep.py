@@ -150,7 +150,7 @@ class ActividadProvincialTests(unittest.TestCase):
         self.assertTrue(set(grupo.destacadas) <= set(grupo.etiquetas))
         self.assertEqual([grupo.etiquetas[i] for i in grupo.destacadas],
                          ["Nacional (agregado)", "CABA", "Partidos del GBA", "Córdoba", "Santa Fe", "Neuquén"])
-        self.assertIn("[Autoría a completar por Hermes]", grupo.autores)
+        self.assertEqual(grupo.autores, "Joaquín Waldman")
 
 
 class MapaBurbujasTests(unittest.TestCase):

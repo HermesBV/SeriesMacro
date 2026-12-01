@@ -162,7 +162,7 @@ GRUPOS = (
     GrupoIIEP(
         clave="provincial",
         titulo="Actividad provincial",
-        autores="[Autoría a completar por Hermes]",
+        autores="Joaquín Waldman",
         resumen="Índice mensual de actividad de las 24 provincias y su agregado nacional, desde 2022.",
         descripcion=(
             "Actividad económica mensual de cada jurisdicción (Buenos Aires, partida en Partidos del GBA y Resto "
