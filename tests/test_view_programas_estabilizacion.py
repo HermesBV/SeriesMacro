@@ -73,7 +73,7 @@ class DatosTests(unittest.TestCase):
         self.assertIn("Inflación de 1984 (promedio anual): 626,7 %", texto)
         nicaragua = ic.tooltip_programa(self.programas.iloc[4], self.inflacion)
         self.assertIn("13.109,5 %<br>", nicaragua)
-        self.assertIn("Nicaragua 1981–1994: CEPAL", nicaragua)
+        self.assertIn("Nicaragua 1986–1994: CEPAL", nicaragua)
         self.assertIn("◉ Estabilización transitoria", texto)
         self.assertIn("Programa sin nombre", ic.tooltip_programa(self.programas.iloc[4], self.inflacion))
         self.assertEqual(ic.texto_ancla(self.programas.iloc[4]), "Otra")
@@ -103,7 +103,7 @@ class DatosTests(unittest.TestCase):
         self.assertIn("13.109,5 %</td>", html)
         self.assertIn("No es la medida del paper", html)
         self.assertIn(ic.COLUMNA_ANTERIOR, html)
-        self.assertIn("Nicaragua 1981–1994: CEPAL (IPC de Managua, promedio anual)", html)
+        self.assertIn("Nicaragua 1986–1994: CEPAL (IPC de Managua, promedio anual). 1981–1985 sin dato", html)
         self.assertIn("la asignación del resultado y el ancla a cada mes es de Series Macro", html)
         self.assertIn("<div class='ic-sub'>Ancla: tipo de cambio · Inflación de 1987: 13.109,5 %</div>", html)
         self.assertEqual(html.count("<tr class='ic-marcada'>"), 1)
@@ -157,7 +157,7 @@ class DatosTests(unittest.TestCase):
         textos += [" ".join(map(str, hoja.columns)) + hoja.astype(str).to_string() for hoja in libro.values()]
         texto = " ".join(textos)
         for marca in ("inferid", "parece", "†", "provisori", "confirmar", "332", "no documentada", "corrida", "brote",
-                      "Brote", "Waldman (2024)", "AAEP", "4771"):
+                      "Brote", "Waldman (2024)", "Waldman (2026)", "AAEP", "4771"):
             self.assertNotIn(marca, texto, marca)
 
     def test_textos_comunes_con_la_v2(self):

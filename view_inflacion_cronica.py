@@ -48,8 +48,8 @@ CLASIFICACIONES = ("Todos", "Crónico", "No crónico", "Sin clasificar")
 HALLAZGOS = (
     ("Volverse crónico deja una pérdida permanente.", " Los brotes que se vuelven crónicos dejan una pérdida "
      "permanente de producto de entre 6 % y 8 % frente a países comparables (control sintético)."),
-    ("Lo que decide es la reacción de la política.", " Que un brote se vuelva crónico no depende de las condiciones "
-     "iniciales: una respuesta temprana y decidida (consolidación fiscal, depreciación nominal contenida, política "
+    ("Lo que decide es la reacción de la política.", " Que un brote se vuelva crónico no está predeterminado por las "
+     "condiciones iniciales sino que depende de la reacción de la política: una respuesta temprana y decidida (consolidación fiscal, depreciación nominal contenida, política "
      "monetaria contractiva) reduce mucho la probabilidad de que se vuelva crónico."),
 )
 CRITERIO = (
@@ -442,10 +442,10 @@ def mostrar(grupo, df_index):
             )
         with botones[1]:
             st.download_button("Brotes (CSV)", data=csv_brotes(brotes), icon=":material/download:",
-                               file_name="IIEP_inflacion_brotes.csv", mime="text/csv", width="stretch",
+                               file_name="IIEP_inflaciones_cronicas_brotes.csv", mime="text/csv", width="stretch",
                                key="ic_brotes_csv")
         with botones[2]:
-            st.link_button("Documento de trabajo (PDF) ↗", DOCUMENTO, width="stretch")
+            st.link_button("Ver el documento de trabajo (PDF) ↗", DOCUMENTO, width="stretch")
 
     with st.expander("Definiciones y fuentes"):
         _definiciones()

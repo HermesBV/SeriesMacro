@@ -83,6 +83,14 @@ class BrotesTests(unittest.TestCase):
         self.assertIn("1994-02,Togo,TGO,Togo,África subsahariana,,0\n", csv)
         self.assertIn("2007-08,Argentina,ARG,Argentina,América Latina y el Caribe,1,1\n", csv)
 
+    def test_textos_iguales_a_la_v2(self):
+        self.assertIn("no está predeterminado por las condiciones iniciales sino que depende de la reacción de la política",
+                      ic.HALLAZGOS[1][1])
+        import inspect
+        fuente = inspect.getsource(ic.mostrar)
+        self.assertIn('"IIEP_inflaciones_cronicas_brotes.csv"', fuente)
+        self.assertIn('"Ver el documento de trabajo (PDF) ↗"', fuente)
+
     def test_nada_de_lo_publico_lleva_marcas_ni_el_otro_paper(self):
         libro = pd.read_excel(io.BytesIO(ic.excel(self.brotes)), sheet_name=None)
         textos = [ic.grilla_html(self.brotes), ic.tabla_html(self.brotes), ic.DESCRIPCION, ic.RESUMEN, ic.META, ic.CITA,

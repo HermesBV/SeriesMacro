@@ -70,8 +70,9 @@ NICARAGUA_NOTA = range(1981, 1995)
 ARGENTINA_INDEC = range(2007, 2016)
 NOTA_ARGENTINA = ("Argentina 2007–2013: IPC oficial del INDEC intervenido, que subestima la inflación. 2014–2015: Ha, "
                   "Kose y Ohnsorge usan otra fuente.")
-NOTA_NICARAGUA = ("Nicaragua 1981–1994: CEPAL (IPC de Managua, promedio anual), como en Waldman (2026); la serie del "
-                  "FMI que usa Ha, Kose y Ohnsorge ubica el pico en 1987.")
+NOTA_NICARAGUA = ("Nicaragua 1986–1994: CEPAL (IPC de Managua, promedio anual). 1981–1985 sin dato: el índice de la "
+                  "CEPAL de esos años no tiene precisión suficiente y la serie del FMI que usa Ha, Kose y Ohnsorge está "
+                  "desfasada un año.")
 NOTA_MESES = ("El paper identifica los programas de Bolivia 1985 y Nicaragua 1988 sólo por el año; la asignación del "
               "resultado y el ancla a cada mes es de Series Macro, consistente con sus tablas 2, 3 y 7.")
 NOTA_ANIO_ANTERIOR = ("Promedio del año calendario anterior al lanzamiento (Banco Mundial). No es la medida del "
@@ -628,8 +629,8 @@ DEFINICIONES = (
     ("Inflación anual", "Variación del promedio anual del índice de precios al consumidor. Desde 1970, Ha, Kose y "
      "Ohnsorge, «A Cross-Country Database of Inflation» (Banco Mundial, hoja hcpi_a); fuera de su rango, World "
      "Development Indicators (FP.CPI.TOTL.ZG), que también reemplaza los 0,0 exactos de Ha, Kose y Ohnsorge cuando tiene "
-     "dato (Ecuador 1971–1973 y 1978, Bolivia 1971). Nicaragua 1981–1994: CEPAL (CEPALSTAT, IPC mensual de Managua, "
-     "promedio anual). La fuente va por país y año. Sin empalmes ni interpolación: un año sin dato queda vacío."),
+     "dato (Ecuador 1971–1973 y 1978, Bolivia 1971). Nicaragua 1986–1994: CEPAL (CEPALSTAT, IPC mensual de Managua, "
+     "promedio anual); 1981–1985, sin dato. La fuente va por país y año. Sin empalmes ni interpolación: un año sin dato queda vacío."),
     (COLUMNA_ANTERIOR, NOTA_ANIO_ANTERIOR),
     ("Argentina 2007–2015", NOTA_ARGENTINA),
     ("Nicaragua 1981–1994", NOTA_NICARAGUA),
@@ -729,7 +730,7 @@ def mostrar(grupo, df_index):
     if _clic(evento, programas, orden):
         st.rerun()
     fuente_inflacion = ("; inflación anual: Banco Mundial (Ha, Kose y Ohnsorge; WDI fuera de su rango) y, para Nicaragua "
-                        "1981–1994, CEPAL." if inflacion else ".")
+                        "1986–1994, CEPAL." if inflacion else ".")
     st.markdown(
         "<div class='ic-deslizar'>Deslizá el gráfico hacia los costados para ver todos los años.</div>"
         "<div class='iiep-nota'>Tocá o pasá el cursor por una marca para ver el programa; un clic o un toque en una "
