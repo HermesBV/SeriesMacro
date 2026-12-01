@@ -9,6 +9,7 @@ import streamlit as st
 
 import utils
 import view_inflacion_cronica
+import view_programas_estabilizacion
 
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 RANGOS = {"5 años": 5, "10 años": 10, "Todo": None}
@@ -167,16 +168,30 @@ GRUPOS = (
     ),
     GrupoIIEP(
         clave="inflacion-cronica",
-        titulo="Inflaciones Crónicas y Programas de Estabilización",
-        autores=view_inflacion_cronica.AUTORES,
+        titulo="Inflaciones Crónicas",
+        autores=view_inflacion_cronica.AUTOR,
         resumen=view_inflacion_cronica.RESUMEN,
         descripcion=view_inflacion_cronica.DESCRIPCION,
         codigos_fuente=(view_inflacion_cronica.CODIGO,),
         color=view_inflacion_cronica.ACENTO,
-        documento=view_inflacion_cronica.DOI,
+        documento=view_inflacion_cronica.DOCUMENTO,
         cita=view_inflacion_cronica.CITA,
         meta=view_inflacion_cronica.META,
         pagina="inflacion-cronica",
+    ),
+    GrupoIIEP(
+        clave="programas-estabilizacion",
+        titulo="Programas de Estabilización",
+        autores=view_programas_estabilizacion.AUTORES,
+        resumen=view_programas_estabilizacion.RESUMEN,
+        descripcion=view_programas_estabilizacion.DESCRIPCION,
+        # Sin series propias (los programas son eventos): la inflación anual de fondo habilita la tarjeta.
+        codigos_fuente=(view_programas_estabilizacion.CODIGO_SERIES,),
+        color=view_programas_estabilizacion.ACENTO,
+        documento=view_programas_estabilizacion.DOI,
+        cita=view_programas_estabilizacion.CITA,
+        meta=view_programas_estabilizacion.META,
+        pagina="programas-estabilizacion",
     ),
     GrupoIIEP(
         clave="provincial",
@@ -716,6 +731,8 @@ def _detalle(grupo, df_index):
         return _detalle_provincial(grupo, df_index)
     if grupo.pagina == "inflacion-cronica":
         return view_inflacion_cronica.mostrar(grupo, df_index)
+    if grupo.pagina == "programas-estabilizacion":
+        return view_programas_estabilizacion.mostrar(grupo, df_index)
     st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
     enlace = (f" <a href='{grupo.documento}' target='_blank' rel='noopener noreferrer'>Documento de trabajo ↗</a>"
               if grupo.documento else "")

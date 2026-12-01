@@ -1,7 +1,7 @@
-"""Flujo de la página de inflaciones crónicas con la base publicada (bds/).
+"""Flujos de las páginas «Inflaciones Crónicas» y «Programas de Estabilización» con la base publicada (bds/).
 
-Carga la base real, por lo que tarda alrededor de un minuto. Se saltea si la base todavía no trae las
-hojas del indicador (las suma el teniente al integrar la rama de SeriesScraper).
+Cargan la base real, por lo que tardan alrededor de un minuto. Se saltean si la base todavía no trae las
+hojas de los indicadores.
 """
 import os
 import unittest
@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 from streamlit.testing.v1 import AppTest
 
 import view_inflacion_cronica as ic
+import view_programas_estabilizacion as pe
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BD = os.path.join(RAIZ, "bds", "BD.xlsx")
@@ -20,7 +21,7 @@ def _hay_hojas():
         return False
     libro = load_workbook(BD, read_only=True)
     try:
-        return {ic.HOJA_PROGRAMAS, ic.HOJA_BROTES} <= set(libro.sheetnames)
+        return {ic.HOJA_BROTES, pe.HOJA_PROGRAMAS} <= set(libro.sheetnames)
     finally:
         libro.close()
 
@@ -37,22 +38,21 @@ def textos(prueba):
     return " ".join(m.value for m in prueba.markdown)
 
 
-@unittest.skipUnless(_hay_hojas(), "la base publicada no trae las hojas de inflación crónica")
+@unittest.skipUnless(_hay_hojas(), "la base publicada no trae las hojas de los dos indicadores")
 class FlujoInflacionCronicaTests(unittest.TestCase):
-    def test_pagina_filtros_y_vuelta_al_mosaico(self):
-        prueba = app(vista="iiep", grupo="inflacion-cronica")
+    def test_programas_filtros_y_vuelta_al_mosaico(self):
+        prueba = app(vista="iiep", grupo="programas-estabilizacion")
         self.assertFalse(prueba.exception)
         contenido = textos(prueba)
         for texto in ("En cifras", "Qué encontraron", "Los programas, país por país", "Los 46 programas",
-                      "La inflación alta en el mundo", "Cómo citar:", "Plan Austral"):
+                      "Cómo citar:", "Plan Austral"):
             self.assertIn(texto, contenido)
-        self.assertEqual(len(prueba.get("plotly_chart")), 2)
+        self.assertNotIn("brote", contenido.lower())
+        self.assertEqual(len(prueba.get("plotly_chart")), 1)
 
-        pais = next(s for s in prueba.selectbox if s.key == "ic_pais")
-        pais.set_value("Argentina").run()
+        next(s for s in prueba.selectbox if s.key == "ic_pais").set_value("Argentina").run()
         self.assertFalse(prueba.exception)
         self.assertIn("Argentina · 12 programas", textos(prueba))
-
         next(b for b in prueba.button_group if b.key == "ic_periodo").set_value("1980–1995").run()
         next(b for b in prueba.button_group if b.key == "ic_resultado").set_value("Duradera").run()
         self.assertFalse(prueba.exception)
@@ -61,9 +61,29 @@ class FlujoInflacionCronicaTests(unittest.TestCase):
 
         next(b for b in prueba.button if b.key == "iiep_volver").click().run()
         self.assertNotIn("grupo", prueba.query_params)
-        self.assertIn(ic.META, textos(prueba))
-        abrir = next(b for b in prueba.button if b.key == "iiep_abrir_inflacion-cronica")
-        self.assertFalse(abrir.disabled)
+        contenido = textos(prueba)
+        self.assertIn(pe.META, contenido)
+        self.assertIn(ic.META, contenido)
+        for clave in ("inflacion-cronica", "programas-estabilizacion"):
+            self.assertFalse(next(b for b in prueba.button if b.key == f"iiep_abrir_{clave}").disabled)
+
+    def test_inflaciones_cronicas_con_sus_filtros(self):
+        prueba = app(vista="iiep", grupo="inflacion-cronica")
+        self.assertFalse(prueba.exception)
+        contenido = textos(prueba)
+        for texto in ("En cifras", "Qué encontró", "Cuándo empezaron", "País por país", "Los 286 brotes",
+                      "Waldman, J. (2026)", "Ver el documento de trabajo (PDF)"):
+            self.assertIn(texto, contenido)
+        for texto in ("Palazzo", "Waldman (2024)", "AAEP", "programas de estabilización"):
+            self.assertNotIn(texto, contenido)
+        self.assertEqual(len(prueba.get("plotly_chart")), 1)
+        next(s for s in prueba.selectbox if s.key == "ic_brotes_region").set_value("América Latina y el Caribe").run()
+        next(b for b in prueba.button_group if b.key == "ic_brotes_clase").set_value("Crónico").run()
+        self.assertFalse(prueba.exception)
+        self.assertIn("30 brotes", textos(prueba))
+        next(s for s in prueba.selectbox if s.key == "ic_brotes_pais").set_value("Argentina").run()
+        self.assertFalse(prueba.exception)
+        self.assertIn("3 brotes", textos(prueba))
 
 
 if __name__ == "__main__":
