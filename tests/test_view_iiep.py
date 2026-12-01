@@ -142,7 +142,8 @@ class ActividadProvincialTests(unittest.TestCase):
 
     def test_grupo_provincial_tiene_las_26_jurisdicciones_y_autoria_marcada(self):
         grupo = view_iiep.GRUPOS_POR_CLAVE["provincial"]
-        self.assertIs(view_iiep.GRUPOS[-1], grupo)
+        # Antes de itcrb, que queda última.
+        self.assertEqual([g.clave for g in view_iiep.GRUPOS[-2:]], ["provincial", "itcrb"])
         self.assertEqual(grupo.pagina, "provincial")
         self.assertEqual(len(grupo.etiquetas), 26)
         self.assertEqual(len(set(grupo.etiquetas.values())), 26)

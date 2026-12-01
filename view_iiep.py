@@ -162,22 +162,6 @@ GRUPOS = (
         decimales=2,
     ),
     GrupoIIEP(
-        clave="itcrb",
-        titulo="ITCRB Estados Unidos (1958 - Actualidad)",
-        autores="Área Macro",
-        resumen="Tipo de cambio real bilateral con Estados Unidos, serie mensual empalmada.",
-        descripcion=(
-            "Tipo de cambio real bilateral con Estados Unidos. Hasta diciembre de 1996 usa la serie histórica del IIEP "
-            "(importación, implícito), reescalada en enero de 1997; desde entonces, el promedio mensual oficial del "
-            "ITCRB Estados Unidos del BCRA. Es la serie que alimenta la vista Daniel Heymann."
-        ),
-        series=((utils.SOURCE_HEYMANN, utils.ID_HEYMANN),),
-        etiquetas={utils.ID_HEYMANN: "ITCRB Estados Unidos"},
-        destacadas=(utils.ID_HEYMANN,),
-        colores={utils.ID_HEYMANN: "#3774AC"},
-        color="#3774AC",
-    ),
-    GrupoIIEP(
         clave="provincial",
         titulo="Actividad provincial",
         autores="[Autoría a completar por Hermes]",
@@ -217,6 +201,22 @@ GRUPOS = (
         ),
         color="#7b4fa0",
         pagina="provincial",
+    ),
+    GrupoIIEP(
+        clave="itcrb",
+        titulo="ITCRB Estados Unidos (1958 - Actualidad)",
+        autores="Área Macro",
+        resumen="Tipo de cambio real bilateral con Estados Unidos, serie mensual empalmada.",
+        descripcion=(
+            "Tipo de cambio real bilateral con Estados Unidos. Hasta diciembre de 1996 usa la serie histórica del IIEP "
+            "(importación, implícito), reescalada en enero de 1997; desde entonces, el promedio mensual oficial del "
+            "ITCRB Estados Unidos del BCRA. Es la serie que alimenta la vista Daniel Heymann."
+        ),
+        series=((utils.SOURCE_HEYMANN, utils.ID_HEYMANN),),
+        etiquetas={utils.ID_HEYMANN: "ITCRB Estados Unidos"},
+        destacadas=(utils.ID_HEYMANN,),
+        colores={utils.ID_HEYMANN: "#3774AC"},
+        color="#3774AC",
     ),
 )
 GRUPOS_POR_CLAVE = {grupo.clave: grupo for grupo in GRUPOS}
