@@ -110,16 +110,17 @@ GRUPOS = (
             "promedio de 2004-2026 y más alto es más incertidumbre. Combina medidas estrictas de incertidumbre con "
             "variables de tensión macrofinanciera; por eso se lo llama multidimensional. La versión reducida usa diez "
             "variables (sin VIX, riesgo país, su volatilidad, EPU ni MERVAL) y tiene una correlación de 0,988 con la "
-            "principal. Los pesos y la normalización son los del documento (muestra 2004-01 a 2026-04) y quedan fijos "
+            "principal. La versión Google Trends es el primer componente de doce búsquedas en Google (incertidumbre, qué va a pasar, ansiedad, estrés, pánico, nervios, ataque de pánico, conseguir trabajo, qué estudiar, comprar dólares, corralito y devaluación): no está en el documento, la agregan los autores, y tiene una correlación de 0,81 con la principal. Los pesos y la normalización son los del documento (muestra 2004-01 a 2026-04) y quedan fijos "
             "para los meses nuevos."
         ),
         codigos_fuente=("iiep-incertidumbre",),
         etiquetas={
             "incertidumbre-z-m": "Índice de incertidumbre",
             "incertidumbre-reducido-z-m": "Versión reducida (10 variables)",
+            "incertidumbre-gt-z-m": "Versión Google Trends (12 búsquedas)",
         },
         destacadas=("incertidumbre-z-m",),
-        colores={"incertidumbre-z-m": "#7b4fa0", "incertidumbre-reducido-z-m": "#c9961a"},
+        colores={"incertidumbre-z-m": "#7b4fa0", "incertidumbre-reducido-z-m": "#c9961a", "incertidumbre-gt-z-m": "#049c82"},
         color="#7b4fa0",
         cita=CITA_DLU,
         ocultas="incertidumbre-contribucion-",
@@ -138,7 +139,7 @@ GRUPOS = (
             "de USD 200, 100 compra suspendida) con el recargo pagado al comprar (T: impuesto PAIS más percepciones, "
             "en % del tipo de cambio oficial): R = 100 − (100 − A)/(1 + T/100). Cada mes toma las reglas vigentes el "
             "último día. Más alto es más restrictivo. El puntaje es una calificación de los autores, no el porcentaje "
-            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen."
+            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen. La historia hasta agosto de 2026 es la del documento; septiembre a noviembre de 2026 son provisorios hasta que los confirme el repositorio de los autores."
         ),
         codigos_fuente=("iiep-restriccion",),
         etiquetas={
@@ -148,6 +149,7 @@ GRUPOS = (
         },
         destacadas=("restriccion-r-m",),
         colores={"restriccion-r-m": "#bc2f29", "restriccion-a-m": "#3774AC", "restriccion-t-m": "#c9961a"},
+        notas_tarjeta={"restriccion-r-m": "Provisorio desde sep-2026.", "restriccion-a-m": "Provisorio desde sep-2026.", "restriccion-t-m": "Provisorio desde sep-2026."},
         color="#bc2f29",
         cita=CITA_DLU,
         extra="eventos",

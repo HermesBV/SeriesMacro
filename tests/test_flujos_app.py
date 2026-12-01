@@ -47,7 +47,8 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         prueba = app(vista="iiep", grupo="incertidumbre")
         self.assertFalse(prueba.exception)
         self.assertEqual(prueba.button_group[0].value, ["Índice de incertidumbre"])
-        self.assertEqual(prueba.button_group[0].options, ["Índice de incertidumbre", "Versión reducida (10 variables)"])
+        self.assertEqual(prueba.button_group[0].options, ["Índice de incertidumbre", "Versión reducida (10 variables)",
+                                                          "Versión Google Trends (12 búsquedas)"])
         textos = " ".join(m.value for m in prueba.markdown)
         self.assertIn("Contribución de cada variable", textos)
         self.assertIn("Cómo citar:", textos)
@@ -60,6 +61,8 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         eventos = prueba.dataframe[0].value
         self.assertIn("Comunicación A 8226", eventos["Norma BCRA"].tolist())
         self.assertEqual(eventos["Vigencia"].iloc[0], "01/01/2006")
+        textos = " ".join(m.value for m in prueba.markdown)
+        self.assertIn("Provisorio desde sep-2026.", textos)
 
     def test_seleccion_vacia_y_seleccion_conservada(self):
         prueba = app(vista="iiep", grupo="reservas")
