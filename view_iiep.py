@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import utils
+import view_inflacion_cronica
 
 MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 RANGOS = {"5 años": 5, "10 años": 10, "Todo": None}
@@ -50,6 +51,8 @@ class GrupoIIEP:
     decimales: int = 1
     # Página propia en lugar del detalle genérico (p. ej. "provincial").
     pagina: str = ""
+    # Texto de la tarjeta del mosaico en lugar de «N series · período» (grupos que no son series de tiempo).
+    meta: str = ""
 
 
 AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas y Hermes Fernández"
@@ -157,6 +160,19 @@ GRUPOS = (
         hoja_eventos="IIEP Restriccion eventos",
         escalonado=True,
         decimales=2,
+    ),
+    GrupoIIEP(
+        clave="inflacion-cronica",
+        titulo="Inflaciones Crónicas y Programas de Estabilización",
+        autores=view_inflacion_cronica.AUTORES,
+        resumen=view_inflacion_cronica.RESUMEN,
+        descripcion=view_inflacion_cronica.DESCRIPCION,
+        codigos_fuente=(view_inflacion_cronica.CODIGO,),
+        color=view_inflacion_cronica.ACENTO,
+        documento=view_inflacion_cronica.DOI,
+        cita=view_inflacion_cronica.CITA,
+        meta=view_inflacion_cronica.META,
+        pagina="inflacion-cronica",
     ),
     GrupoIIEP(
         clave="provincial",
@@ -497,7 +513,7 @@ def _mosaico(df_index):
                     f"<div class='iiep-tarjeta-titulo'>{titulo_html(grupo.titulo)}</div>"
                     f"<div class='iiep-tarjeta-autores'>{escape(grupo.autores)}</div>"
                     f"<div class='iiep-tarjeta-resumen'>{escape(grupo.resumen)}</div>"
-                    f"<div class='iiep-tarjeta-meta'>{escape(periodo_y_frecuencia(filas))}</div></div>",
+                    f"<div class='iiep-tarjeta-meta'>{escape(grupo.meta or periodo_y_frecuencia(filas))}</div></div>",
                     unsafe_allow_html=True,
                 )
                 st.button("Abrir", key=f"iiep_abrir_{grupo.clave}", disabled=filas.empty,
@@ -654,6 +670,8 @@ def _definiciones(filas, nota_comun=""):
 def _detalle(grupo, df_index):
     if grupo.pagina == "provincial":
         return _detalle_provincial(grupo, df_index)
+    if grupo.pagina == "inflacion-cronica":
+        return view_inflacion_cronica.mostrar(grupo, df_index)
     st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
     enlace = (f" <a href='{grupo.documento}' target='_blank' rel='noopener noreferrer'>Documento de trabajo ↗</a>"
               if grupo.documento else "")
