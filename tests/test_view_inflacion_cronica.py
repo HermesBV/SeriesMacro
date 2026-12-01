@@ -89,13 +89,13 @@ class DatosTests(unittest.TestCase):
         self.assertIn("junio de 1985", texto)
         self.assertIn("Inflación de 1984 (promedio anual): 626,7 %", texto)
         nicaragua = ic.tooltip_programa(self.programas.iloc[4], self.inflacion)
-        self.assertIn("13.109,5 %†", nicaragua)
-        self.assertIn("corrida un año", nicaragua)
+        self.assertIn("13.109,5 %<br>", nicaragua)
+        self.assertIn("valores del FMI", nicaragua)
         self.assertIn("◉ Estabilización transitoria", texto)
         self.assertIn("Programa sin nombre", ic.tooltip_programa(self.programas.iloc[4], self.inflacion))
-        self.assertEqual(ic.texto_ancla(self.programas.iloc[4]), "Otra (inferida)")
+        self.assertEqual(ic.texto_ancla(self.programas.iloc[4]), "Otra")
         self.assertEqual(ic.texto_ancla(self.programas.iloc[0]), "Tipo de cambio")
-        self.assertIn("Ancla: otra (inferida)", nicaragua)
+        self.assertIn("Ancla: otra", nicaragua)
         self.assertIn("que se vuelve crónico", ic.tooltip_brote(self.brotes.iloc[0]))
         self.assertIn("sin clasificar", ic.tooltip_brote(self.brotes[self.brotes["pais"].eq("Togo")].iloc[0]))
 
@@ -119,10 +119,10 @@ class DatosTests(unittest.TestCase):
     def test_tabla_filtrada(self):
         filtrados = ic.filtrar(self.programas, "Nicaragua", "Todos")
         html = ic.tabla_html(filtrados, self.inflacion, marcado=36)
-        self.assertIn("13.109,5 %†", html)
+        self.assertIn("13.109,5 %</td>", html)
         self.assertIn("No es la medida del paper", html)
         self.assertIn(ic.COLUMNA_ANTERIOR, html)
-        self.assertIn("son inferidas: el paper no da el mes", html)
+        self.assertIn("La CEPAL ubica el pico", html)
         self.assertEqual(html.count("<tr class='ic-marcada'>"), 1)
         self.assertIn("sin nombre", html)
         self.assertIn("02/1988", html)
@@ -143,12 +143,11 @@ class DatosTests(unittest.TestCase):
                               sheet_name=None, dtype={"Mes": str})
         self.assertEqual(list(libro), ["Programas", "Brotes", "Inflación anual", "Definiciones"])
         self.assertEqual(list(libro["Programas"].columns), ["N.º", "País", "ISO3", "Mes", "Programa", "Resultado", "Ancla",
-                                                            f"{ic.COLUMNA_ANTERIOR} (%)", "Nota"])
+                                                            f"{ic.COLUMNA_ANTERIOR} (%)"])
         programas = libro["Programas"].set_index("N.º")
         self.assertEqual(programas.loc[1, "Mes"], "1985-06")
         self.assertEqual(programas.loc[1, f"{ic.COLUMNA_ANTERIOR} (%)"], 626.7)
-        self.assertEqual(programas.loc[35, "Nota"], "† ver Nicaragua 1985–1991 en Definiciones")
-        self.assertEqual(programas.loc[35, "Ancla"], "Otra (inferida)")
+        self.assertEqual(programas.loc[35, "Ancla"], "Otra")
         self.assertEqual(list(libro["Brotes"].columns), ["País", "ISO3", "País en la planilla", "Región", "Mes", "Clasificación"])
         self.assertEqual(libro["Brotes"]["Clasificación"].tolist().count("Sin clasificar"), 2)
         inflacion = libro["Inflación anual"]
@@ -156,27 +155,46 @@ class DatosTests(unittest.TestCase):
         self.assertEqual(inflacion[(inflacion["ISO3"] == "CHL") & (inflacion["Año"] == 1965)]["Fuente"].iloc[0],
                          "WDI (Banco Mundial)")
         self.assertEqual(inflacion[(inflacion["ISO3"] == "NIC") & (inflacion["Año"] == 1987)]["Nota"].iloc[0],
-                         "† ver Definiciones")
+                         ic.NOTA_NICARAGUA)
         definiciones = libro["Definiciones"].set_index("Concepto")["Definición"]
         self.assertIn("Oxford Development Studies", definiciones["Cómo citar"])
         self.assertIn("Anales de la LIX Reunión Anual", definiciones["Planilla de brotes"])
-        self.assertIn("332 brotes en 125 países", definiciones["Brote de inflación alta"])
+        self.assertIn("con el criterio de Waldman (2024).", definiciones["Brote de inflación alta"])
         self.assertEqual(definiciones["Armado"], "2026-12-01")
         self.assertNotIn("excluye", " ".join(libro["Definiciones"]["Definición"].dropna()))
 
     def test_csv_como_la_v2(self):
         programas = ic.csv_programas(self.programas, self.inflacion).decode("utf-8")
-        self.assertTrue(programas.startswith("﻿n,pais,iso3,mes,programa,resultado,ancla,ancla_inferida,"
-                                             "inflacion_anio_anterior_promedio,nota\n"))
-        self.assertIn("1,Argentina,ARG,1985-06,Plan Austral,transitoria,cambiaria,0,626.7,\n", programas)
-        self.assertIn("35,Nicaragua,NIC,1988-02,,fracaso,otra,1,13109.5,Nicaragua 1985-1991: serie corrida un año", programas)
+        self.assertTrue(programas.startswith("﻿n,pais,iso3,mes,programa,resultado,ancla,"
+                                             "inflacion_anio_anterior_promedio\n"))
+        self.assertIn("1,Argentina,ARG,1985-06,Plan Austral,transitoria,cambiaria,626.7\n", programas)
+        self.assertIn("35,Nicaragua,NIC,1988-02,,fracaso,otra,13109.5\n", programas)
         brotes = ic.csv_brotes(self.brotes).decode("utf-8")
         self.assertTrue(brotes.startswith("﻿mes,pais,iso3,pais_planilla,region,cronica\n"))
         self.assertIn("1994-02,Togo,TGO,Togo,x,\n", brotes)
 
+    def test_nada_de_lo_publico_lleva_marcas_internas(self):
+        """Página, tooltips, notas, descargas y definiciones: sin anotaciones de trabajo."""
+        paises = dict(zip(self.programas["pais"], self.programas["iso3"]))
+        orden = ic.orden_paises(self.programas, "Estabilización duradera")
+        figura = ic.figura_linea(self.programas, self.brotes, self.inflacion, orden, "1960–2025")
+        textos = [ic.tabla_html(self.programas, self.inflacion), ic.grilla_html(self.brotes, set(paises)),
+                  ic.DESCRIPCION, ic.RESUMEN, ic.META, ic.NOTA_TABLA, ic.ORIGEN_BROTES, ic.CITA_WALDMAN,
+                  " ".join(a + b for a, b in ic.HALLAZGOS), " ".join(a + b for a, b in ic.DEFINICIONES),
+                  ic.FUENTES_PROGRAMAS, ic.FUENTE_BROTES_EXCEL,
+                  ic.csv_programas(self.programas, self.inflacion).decode("utf-8"), ic.csv_brotes(self.brotes).decode("utf-8")]
+        textos += [str(t.customdata) + str(t.text) for t in figura.data]
+        textos += [ic.tooltip_programa(p, self.inflacion) for _, p in self.programas.iterrows()]
+        textos += [ic.tooltip_brote(b) for _, b in self.brotes.iterrows()]
+        libro = pd.read_excel(io.BytesIO(ic.excel(self.programas, self.brotes, self.inflacion, paises)), sheet_name=None)
+        textos += [" ".join(map(str, hoja.columns)) + hoja.astype(str).to_string() for hoja in libro.values()]
+        texto = " ".join(textos)
+        for marca in ("inferid", "parece", "†", "provisori", "confirmar", "332", "no documentada", "corrida"):
+            self.assertNotIn(marca, texto, marca)
+
     def test_textos_comunes_con_la_v2(self):
         grupo = view_iiep.GRUPOS_POR_CLAVE["inflacion-cronica"]
-        self.assertEqual(grupo.titulo, "Inflaciones crónicas y programas de estabilización")
+        self.assertEqual(grupo.titulo, "Inflaciones Crónicas y Programas de Estabilización")
         self.assertEqual(grupo.color, "#8a5a2b")
         self.assertEqual(grupo.meta, "46 programas en 13 países · 286 brotes de inflación alta en 105 países")
         self.assertEqual(ic.HALLAZGOS[1][0], "El tipo de cambio hace de ancla.")

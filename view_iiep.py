@@ -163,7 +163,7 @@ GRUPOS = (
     ),
     GrupoIIEP(
         clave="inflacion-cronica",
-        titulo="Inflaciones crónicas y programas de estabilización",
+        titulo="Inflaciones Crónicas y Programas de Estabilización",
         autores=view_inflacion_cronica.AUTORES,
         resumen=view_inflacion_cronica.RESUMEN,
         descripcion=view_inflacion_cronica.DESCRIPCION,

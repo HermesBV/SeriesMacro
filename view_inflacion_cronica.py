@@ -40,8 +40,7 @@ CITA_WALDMAN = (
     "Reunión Anual de la AAEP, N.º 4771. https://aaep.org.ar/works/works2024/4771.pdf"
 )
 ORIGEN_BROTES = (
-    "Planilla de los autores, con el criterio de Waldman (2024); el documento de 2024 cuenta 332 brotes en 125 países, "
-    "así que parece otra versión del catálogo."
+    "Planilla de los autores, con el criterio de Waldman (2024)."
 )
 PERIODO_PAPER = "1970–2020"
 RESUMEN = "46 intentos de frenar la inflación en 13 países de América Latina, 1970–2020: cuáles funcionaron y cuáles no."
@@ -75,22 +74,18 @@ ROTULOS = {"ARG": "Convertibilidad", "BOL": "Nueva Política Económica", "BRA":
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
 PERIODOS = {"1960–2025": (1959.4, 2026.0), "1980–1995": (1979.9, 1995.99)}
-# Programas cuya ancla deduce la página (la nota 10 nombra «Bolivia-1985» y «Nicaragua-1988» sin el mes).
-ANCLA_INFERIDA = {16, 17, 35, 36}
-# Años con la advertencia de Nicaragua (serie del FMI corrida un año): se marcan con †.
-NICARAGUA_DUDOSA = range(1985, 1992)
+# Años con la nota de Nicaragua.
+NICARAGUA_NOTA = range(1985, 1992)
 ARGENTINA_INDEC = range(2007, 2016)
 NOTA_ARGENTINA = ("Argentina 2007–2013: IPC oficial del INDEC intervenido, que subestima la inflación. 2014–2015: Ha, "
-                  "Kose y Ohnsorge traen valores de otra fuente, no documentada.")
-NOTA_NICARAGUA = ("Nicaragua 1985–1991: la serie del FMI (vía Ha, Kose y Ohnsorge) parece corrida un año; la CEPAL "
-                  "ubica el pico de la hiperinflación en 1988 (≈14.450 %) y no en 1987, y da ≈2.945 % para 1991.")
+                  "Kose y Ohnsorge usan otra fuente.")
+NOTA_NICARAGUA = ("Nicaragua 1985–1991: valores del FMI (vía Ha, Kose y Ohnsorge). La CEPAL ubica el pico de la "
+                  "hiperinflación en 1988 (≈14.450 %) y da ≈2.945 % para 1991.")
 NOTA_ANIO_ANTERIOR = ("Promedio del año calendario anterior al lanzamiento (Banco Mundial). No es la medida del "
                       "paper, que usa la inflación interanual mensual.")
-MARCA_NICARAGUA = "†"
 FUENTE_BROTES = "brotes: planilla de los autores, con el criterio de Waldman (2024)"
 COLUMNA_ANTERIOR = "Inflación del año anterior (promedio anual)"
-NOTA_TABLA = (f"{COLUMNA_ANTERIOR}: {NOTA_ANIO_ANTERIOR} † {NOTA_NICARAGUA} Las anclas de Bolivia 1985 y Nicaragua 1988 "
-              "son inferidas: el paper no da el mes.")
+NOTA_TABLA = f"{COLUMNA_ANTERIOR}: {NOTA_ANIO_ANTERIOR} {NOTA_NICARAGUA} {NOTA_ARGENTINA}"
 ORDENES = ("Estabilización duradera", "Cantidad", "Nombre")
 TODOS = "Todos los países"
 ALTO_CARRIL = 38
@@ -126,10 +121,6 @@ def preparar_programas(hoja):
         "resultado": hoja["Resultado"].map(RESULTADOS),
         "ancla": hoja["Ancla"].fillna("").astype(str).str.strip().str.lower(),
     })
-    if "Ancla inferida" in hoja:
-        datos["inferida"] = hoja["Ancla inferida"].fillna("").astype(str).str.strip().eq("Sí").to_numpy()
-    else:   # bases anteriores a la columna
-        datos["inferida"] = datos["n"].isin(ANCLA_INFERIDA)
     datos["x"] = datos["mes"].map(_anio_decimal)
     return datos.sort_values("n").reset_index(drop=True)
 
@@ -234,10 +225,8 @@ def mes_corto(mes):
 
 
 def texto_ancla(programa):
-    """«Tipo de cambio» u «Otra», con «(inferida)» donde el paper no lo dice (como la v2)."""
-    texto = {"cambiaria": "Tipo de cambio", "otra": "Otra"}.get(programa["ancla"], "")
-    inferida = programa.get("inferida", int(programa["n"]) in ANCLA_INFERIDA)
-    return f"{texto} (inferida)" if texto and inferida else texto
+    """«Tipo de cambio» u «Otra»."""
+    return {"cambiaria": "Tipo de cambio", "otra": "Otra"}.get(programa["ancla"], "")
 
 
 def inflacion_previa(programa, inflacion):
@@ -245,18 +234,9 @@ def inflacion_previa(programa, inflacion):
     return anio, inflacion.get((programa["iso3"], anio), (None, ""))[0]
 
 
-def dudosa(iso3, anio):
-    """True si el año lleva la advertencia de Nicaragua (†)."""
-    return iso3 == "NIC" and anio in NICARAGUA_DUDOSA
-
-
-def marca(iso3, anio):
-    return MARCA_NICARAGUA if dudosa(iso3, anio) else ""
-
-
 def nota_inflacion(iso3, anio):
-    """La nota que corresponde a un país y año, o ''."""
-    if dudosa(iso3, anio):
+    """La nota de fuente que corresponde a un país y año, o ''."""
+    if iso3 == "NIC" and anio in NICARAGUA_NOTA:
         return NOTA_NICARAGUA
     if iso3 == "ARG" and anio in ARGENTINA_INDEC:
         return NOTA_ARGENTINA
@@ -266,7 +246,7 @@ def nota_inflacion(iso3, anio):
 def texto_inflacion(iso3, anio, valor):
     if valor is None:
         return "s/d"
-    return f"{numero(valor)} %{marca(iso3, anio)}"
+    return f"{numero(valor)} %"
 
 
 def tooltip_programa(programa, inflacion):
@@ -276,8 +256,8 @@ def tooltip_programa(programa, inflacion):
     anio, valor = inflacion_previa(programa, inflacion)
     if valor is not None:
         lineas.append(f"Inflación de {anio} (promedio anual): {texto_inflacion(programa['iso3'], anio, valor)}")
-        if dudosa(programa["iso3"], anio):
-            lineas.append(_partir(f"{MARCA_NICARAGUA} {NOTA_NICARAGUA}"))
+        if nota_inflacion(programa["iso3"], anio):
+            lineas.append(_partir(nota_inflacion(programa["iso3"], anio)))
     ancla = texto_ancla(programa)
     if ancla:
         lineas.append(f"Ancla: {ancla.lower()}")
@@ -359,7 +339,7 @@ def _estilos():
         .ic-tabla th.ic-num {{ text-align: right; }}
         .ic-tabla tr.ic-marcada td {{ background: #E6F4F1; }}
         .ic-tabla .ic-tenue {{ color: #8c8c8c; }}
-        .ic-tabla .ic-res {{ white-space: nowrap; }}
+        .ic-tabla .ic-res, .ic-tabla .ic-ancla {{ white-space: nowrap; }}
         .ic-movil, .ic-movil-icono {{ display: none; }}
         .ic-encabezado-tabla {{ display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }}
         .ic-encabezado-tabla small {{ color: #6b6b6b; font-size: 0.85rem; }}
@@ -667,7 +647,7 @@ def tabla_html(programas, inflacion, marcado=None):
         clase_fila = " class='ic-marcada'" if p["n"] == marcado else ""
         filas.append(
             f"<tr{clase_fila}><td>{escape(p['pais'])}</td><td class='ic-fecha'>{mes_corto(p['mes'])}</td>"
-            f"<td>{nombre}</td><td class='ic-res'>{_icono(res)} {corto}</td><td>{escape(ancla)}</td>"
+            f"<td>{nombre}</td><td class='ic-res'>{_icono(res)} {corto}</td><td class='ic-ancla'>{escape(ancla)}</td>"
             f"<td class='ic-num'>{texto_inflacion(p['iso3'], anio, valor) if valor is not None else '<span class=ic-tenue>s/d</span>'}</td>"
             f"<td class='ic-movil'><b>{nombre}</b><div class='ic-sub'>{escape(p['pais'])} · {mes_corto(p['mes'])} · {corto}"
             f"</div></td><td class='ic-movil-icono'>{_icono(res, 16)}</td></tr>"
@@ -719,8 +699,6 @@ def tablas_descarga(programas, brotes, inflacion, paises, armado=""):
         "Programa": programas["nombre"], "Resultado": programas["resultado"].map(NOMBRE_RESULTADO),
         "Ancla": [texto_ancla(p) for p in registros],
         f"{COLUMNA_ANTERIOR} (%)": [valor for _, valor in anteriores],
-        "Nota": [f"{MARCA_NICARAGUA} ver Nicaragua 1985–1991 en Definiciones" if marca(p["iso3"], anio) else ""
-                 for p, (anio, _) in zip(registros, anteriores)],
     })
     hoja_brotes = pd.DataFrame({
         "País": brotes["pais"], "ISO3": brotes["iso3"], "País en la planilla": brotes["pais_original"],
@@ -731,18 +709,17 @@ def tablas_descarga(programas, brotes, inflacion, paises, armado=""):
     orden = {iso3: posicion for posicion, iso3 in enumerate(paises.values())}
     filas = [{"País": nombres.get(iso3, iso3), "ISO3": iso3, "Año": anio, "Inflación anual (%)": valor,
               "Fuente": _fuente(fuente),
-              "Nota": f"{marca(iso3, anio) or '*'} ver Definiciones" if nota_inflacion(iso3, anio) else ""}
+              "Nota": nota_inflacion(iso3, anio)}
              for (iso3, anio), (valor, fuente) in sorted(inflacion.items(), key=lambda par: (orden.get(par[0][0], 99), par[0][1]))]
     hoja_inflacion = pd.DataFrame(filas, columns=["País", "ISO3", "Año", "Inflación anual (%)", "Fuente", "Nota"])
     definiciones = [("Cómo citar", CITA), ("Planilla de brotes", CITA_WALDMAN), *DEFINICIONES,
-                    *(("Nota", nota) for nota in NOTAS_DATOS), ("Fuentes", f"{FUENTES_PROGRAMAS} {ORIGEN_BROTES}"),
-                    ("Armado", armado)]
+                    ("Fuentes", f"{FUENTES_PROGRAMAS} {FUENTE_BROTES_EXCEL}"), ("Armado", armado)]
     return {"Programas": hoja_programas, "Brotes": hoja_brotes, "Inflación anual": hoja_inflacion,
             "Definiciones": pd.DataFrame(definiciones, columns=["Concepto", "Definición"])}
 
 
-ANCHOS = {"Programas": (6, 20, 6, 9, 52, 26, 24, 22, 40), "Brotes": (30, 6, 30, 48, 9, 16),
-          "Inflación anual": (20, 6, 7, 18, 38, 22), "Definiciones": (36, 120)}
+ANCHOS = {"Programas": (6, 20, 6, 9, 52, 26, 16, 22), "Brotes": (30, 6, 30, 48, 9, 16),
+          "Inflación anual": (20, 6, 7, 18, 38, 60), "Definiciones": (36, 120)}
 
 
 def excel(programas, brotes, inflacion, paises, armado=""):
@@ -778,10 +755,7 @@ def csv_programas(programas, inflacion):
         "n": programas["n"], "pais": programas["pais"], "iso3": programas["iso3"], "mes": programas["mes"],
         "programa": programas["nombre"], "resultado": programas["resultado"],
         "ancla": [p["ancla"] or "" for p in registros],
-        "ancla_inferida": [int(bool(p.get("inferida", False))) for p in registros],
         "inflacion_anio_anterior_promedio": [valor for _, valor in anteriores],
-        "nota": ["Nicaragua 1985-1991: serie corrida un año" if marca(p["iso3"], anio) else ""
-                 for p, (anio, _) in zip(registros, anteriores)],
     }))
 
 
@@ -809,7 +783,7 @@ DEFINICIONES = (
      "debajo de 20 % dentro de los tres años siguientes, como en Uruguay 1990)."),
     ("Ancla", "Cambiaria: el programa fijó o pautó el tipo de cambio (29 programas). Otra: agregados monetarios o manejo "
      "de la oferta de dinero, inmovilización de activos, metas de inflación (tasa) o ajuste fiscal sin ancla nominal "
-     "explícita (17; nota 10 del paper). Las anclas de Bolivia 1985 y Nicaragua 1988 son inferidas."),
+     "explícita (17; nota 10 del paper)."),
     ("Brote de inflación alta", "El mes en que un país que venía con al menos 18 meses de inflación interanual menor "
      "a 20 % llega al 20 %. " + ORIGEN_BROTES),
     ("Brote crónico o no crónico", "Crónico: la inflación se quedó por encima del 20 %, con idas y vueltas, más de 24 "
@@ -822,21 +796,11 @@ DEFINICIONES = (
      "Development Indicators (FP.CPI.TOTL.ZG). Sin empalmes ni interpolación: un año sin dato queda vacío."),
     (COLUMNA_ANTERIOR, NOTA_ANIO_ANTERIOR),
     ("Argentina 2007–2015", NOTA_ARGENTINA),
-    (f"Nicaragua 1985–1991 ({MARCA_NICARAGUA})", NOTA_NICARAGUA),
+    ("Nicaragua 1985–1991", NOTA_NICARAGUA),
 )
-# Las notas del catálogo (las mismas que el JSON de la semilla; en la v1 no llegan a la base).
-NOTAS_DATOS = (
-    "Bolivia 1985 tiene dos programas. La duradera es la de septiembre, la Nueva Política Económica (Equilibra, "
-    "Documento de Trabajo N.º 4, 2023, p. 14); la de febrero es un fracaso. El ancla se dedujo de la Tabla 7, que pide "
-    "cuatro duraderas con otra ancla: otra para septiembre y cambiaria para febrero (inferida).",
-    "Nicaragua 1988 tiene dos programas, los dos fracasos. El paper cuenta uno de ellos con otra ancla sin dar el mes; "
-    "se asigna al de febrero, el de la Ley N.º 306/1988 de conversión monetaria (Tabla A.1), y cambiaria al de junio "
-    "(inferida).",
-    "«Crónica» no significa lo mismo en las dos tablas: en el paper, un país tiene inflación crónica si su inflación "
-    "interanual promedió más de 20 % en los dos años previos; en la planilla de brotes, un brote es crónico si la "
-    "inflación se quedó por encima del 20 %, con idas y vueltas, más de 24 meses.",
-    "Un brote se cuenta sólo cuando el país viene de inflación baja: los que ya tenían inflación alta (como Argentina "
-    "en los ochenta) no suman brotes nuevos mientras no bajen del 20 % por 18 meses.",
+FUENTE_BROTES_EXCEL = (
+    "Planilla de los autores, con el criterio de Waldman (2024). País en castellano e ISO3 propios; región: "
+    "clasificación actual del Banco Mundial."
 )
 FUENTES_PROGRAMAS = (
     "Tabla 1 (programas, fecha y nombre), Tabla 2 (resultado) y nota 10 (ancla) de Palazzo, Rapetti y Waldman (2025); "
@@ -856,8 +820,6 @@ def _con_enlace(cita):
 def _definiciones():
     enlace = lambda texto, url: f"<a href='{url}' target='_blank' rel='noopener noreferrer'>{escape(texto)}</a>"
     items = "".join(f"<dt>{escape(concepto)}</dt><dd>{escape(texto)}</dd>" for concepto, texto in DEFINICIONES)
-    items += ("<dt>Notas sobre los datos</dt><dd><ul class='ic-notas'>"
-              + "".join(f"<li>{escape(nota)}</li>" for nota in NOTAS_DATOS) + "</ul></dd>")
     items += (f"<dt>Fuentes</dt><dd>{_con_enlace(CITA)}<br>{_con_enlace(CITA_WALDMAN)}<br>{escape(FUENTES_PROGRAMAS)}<br>"
               f"{escape(ORIGEN_BROTES)}<br>Inflación anual: {enlace('base de inflación del Banco Mundial ↗', HKO)} · "
               f"{enlace('versión de trabajo abierta (MPRA) ↗', MPRA)} · {enlace('Waldman (2024) ↗', WALDMAN)}</dd>")
