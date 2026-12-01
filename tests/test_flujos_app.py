@@ -12,7 +12,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def app(**parametros):
     os.chdir(RAIZ)
-    prueba = AppTest.from_file("main.py", default_timeout=600)
+    prueba = AppTest.from_file(os.path.join(RAIZ, "main.py"), default_timeout=600)
     for clave, valor in parametros.items():
         prueba.query_params[clave] = valor
     return prueba.run()
@@ -36,12 +36,30 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         self.assertTrue(any(b.key == "iiep_abrir_reservas" for b in prueba.button))
 
         boton(prueba, "iiep_abrir_reservas").click().run()
-        self.assertEqual(prueba.query_params["grupo"], ["reservas"])
+        self.assertIn(prueba.query_params["grupo"], ("reservas", ["reservas"]))   # texto desde Streamlit 1.5x
         boton(prueba, "nav_macro").click().run()
         self.assertNotIn("grupo", prueba.query_params)
         boton(prueba, "nav_iiep").click().run()
         self.assertTrue(any(b.key == "iiep_abrir_reservas" for b in prueba.button))
         self.assertFalse(prueba.exception)
+
+    def test_incertidumbre_con_sus_contribuciones(self):
+        prueba = app(vista="iiep", grupo="incertidumbre")
+        self.assertFalse(prueba.exception)
+        self.assertEqual(prueba.button_group[0].value, ["Índice de incertidumbre"])
+        self.assertEqual(prueba.button_group[0].options, ["Índice de incertidumbre", "Versión reducida (10 variables)"])
+        textos = " ".join(m.value for m in prueba.markdown)
+        self.assertIn("Contribución de cada variable", textos)
+        self.assertIn("Cómo citar:", textos)
+        self.assertEqual(len(prueba.get("plotly_chart")), 2)
+
+    def test_restriccion_con_su_tabla_de_eventos(self):
+        prueba = app(vista="iiep", grupo="restriccion")
+        self.assertFalse(prueba.exception)
+        self.assertEqual(prueba.button_group[0].value, ["Índice de restricción (R)"])
+        eventos = prueba.dataframe[0].value
+        self.assertIn("Comunicación A 8226", eventos["Norma BCRA"].tolist())
+        self.assertEqual(eventos["Vigencia"].iloc[0], "01/01/2006")
 
     def test_seleccion_vacia_y_seleccion_conservada(self):
         prueba = app(vista="iiep", grupo="reservas")

@@ -48,6 +48,35 @@ class IndicadoresIIEPTests(unittest.TestCase):
         self.assertEqual(resumen.loc[0, "Valor"], len(fechas) - 1)
         self.assertEqual(resumen.loc[0, "Un año antes"], len(fechas) - 13)
 
+    def test_las_contribuciones_no_van_al_selector(self):
+        df = pd.DataFrame([
+            ("iiep-incertidumbre", "incertidumbre-z-m", "Índice", "IIEP Incertidumbre M", "Índice de incertidumbre (z)"),
+            ("iiep-incertidumbre", "incertidumbre-contribucion-vix-m", "Contribución al índice de incertidumbre: VIX",
+             "IIEP Incertidumbre M", "Contribución: VIX"),
+        ], columns=["Código fuente", "ID", "Nombre serie", "Pestaña", "Columna BD"])
+        grupo = self.grupos["incertidumbre"]
+        visibles, ocultas = view_iiep.separar_ocultas(grupo, view_iiep.series_del_grupo(grupo, df))
+        self.assertEqual(visibles["Etiqueta"].tolist(), ["Índice de incertidumbre"])
+        self.assertEqual(ocultas["ID"].tolist(), ["incertidumbre-contribucion-vix-m"])
+        self.assertEqual(view_iiep.separar_ocultas(self.grupos["reservas"], df)[1].shape[0], 0)
+
+    def test_tabla_de_eventos(self):
+        hoja = pd.DataFrame({"fecha": pd.to_datetime(["2025-04-14", "2026-01-01"]),
+                             "Norma BCRA": ["Comunicación A 8226", None], "Vacía": [None, None],
+                             "Puntaje de acceso (A)": [5.0, None]})
+        tabla = view_iiep.tabla_eventos(hoja)
+        self.assertEqual(tabla.columns.tolist(), ["Vigencia", "Norma BCRA", "Puntaje de acceso (A)"])
+        self.assertEqual(tabla["Puntaje de acceso (A)"].tolist(), ["5", ""])
+        self.assertEqual(tabla["Vigencia"].tolist(), ["14/04/2025", "01/01/2026"])
+        self.assertEqual(tabla["Norma BCRA"].iloc[1], "")
+        self.assertTrue(view_iiep.tabla_eventos(None).empty)
+
+    def test_los_indicadores_nuevos_citan_el_documento(self):
+        for clave in ("incertidumbre", "restriccion"):
+            self.assertIn("LXI Reunión Anual", self.grupos[clave].cita)
+            self.assertEqual(self.grupos[clave].decimales, 2)
+        self.assertTrue(self.grupos["restriccion"].escalonado)
+
     def test_formato_numerico_y_fechas(self):
         self.assertEqual(view_iiep.numero(46091.725), "46.091,7")
         self.assertEqual(view_iiep.numero(-2451.86), "−2.451,9")

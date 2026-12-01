@@ -37,7 +37,26 @@ class GrupoIIEP:
     color: str = utils.COLOR_SLIDER_BORDE
     documento: str = ""
     anexos: tuple = ()
+    # Cita bibliográfica que se muestra bajo la descripción.
+    cita: str = ""
+    # Series del grupo (por prefijo de ID) que no van al selector ni a las tarjetas: se muestran en `extra`.
+    ocultas: str = ""
+    # Sección adicional debajo del gráfico: "contribuciones" (barras apiladas de las `ocultas`) o
+    # "eventos" (tabla y marcas de la hoja `hoja_eventos`).
+    extra: str = ""
+    hoja_eventos: str = ""
+    # Series de estado (vigentes hasta el próximo cambio): se dibujan en escalón.
+    escalonado: bool = False
+    decimales: int = 1
 
+
+AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas, Hermes Fernández y Fernando Toledo"
+CITA_DLU = (
+    "Mira, P. J., Montes Rojas, G., Fernández, H. y Toledo, F. (2026). «Dollars Left Untouched: Dollar-Purchase "
+    "Restrictions, Real Appreciation, and Consumption Smoothing in Argentina». Documento de trabajo presentado en la "
+    "LXI Reunión Anual de la Asociación Argentina de Economía Política (AAEP), Universidad Nacional de Tucumán, "
+    "18 al 20 de noviembre de 2026."
+)
 
 GRUPOS = (
     GrupoIIEP(
@@ -75,6 +94,66 @@ GRUPOS = (
         color="#f05f30",
         documento="https://ojs.economicas.uba.ar/DT-IIEP/article/view/3723",
         anexos=(("Metodología (PDF)", "anexos/IIEP/Metodologia_reservas_internacionales.pdf"),),
+    ),
+    GrupoIIEP(
+        clave="incertidumbre",
+        titulo="Índice de Incertidumbre Multidimensional",
+        autores=AUTORES_DLU,
+        resumen="Un índice mensual de incertidumbre macroeconómica, cambiaria, financiera y de expectativas, desde 2004.",
+        descripcion=(
+            "Primer componente principal de quince variables mensuales estandarizadas: inflación y su "
+            "incertidumbre, brecha y volatilidad del A3500 y del dólar blue, volatilidad de las tasas BAIBAR y "
+            "BADLAR, del MERVAL y del riesgo país, el nivel del riesgo país, el VIX, la confianza del consumidor y "
+            "en el gobierno (UTDT, con signo invertido), la incertidumbre de política económica (EPU) y búsquedas "
+            "en Google sobre incertidumbre, ansiedad y decisiones económicas. El primer componente explica el 38,8 % "
+            "de la varianza y todas las variables pesan con el mismo signo. Se expresa en desvíos estándar: 0 es el "
+            "promedio de 2004-2026 y más alto es más incertidumbre. Combina medidas estrictas de incertidumbre con "
+            "variables de tensión macrofinanciera; por eso se lo llama multidimensional. La versión reducida usa diez "
+            "variables (sin VIX, riesgo país, su volatilidad, EPU ni MERVAL) y tiene una correlación de 0,988 con la "
+            "principal. Los pesos y la normalización son los del documento (muestra 2004-01 a 2026-04) y quedan fijos "
+            "para los meses nuevos."
+        ),
+        codigos_fuente=("iiep-incertidumbre",),
+        etiquetas={
+            "incertidumbre-z-m": "Índice de incertidumbre",
+            "incertidumbre-reducido-z-m": "Versión reducida (10 variables)",
+        },
+        destacadas=("incertidumbre-z-m",),
+        colores={"incertidumbre-z-m": "#7b4fa0", "incertidumbre-reducido-z-m": "#c9961a"},
+        color="#7b4fa0",
+        cita=CITA_DLU,
+        ocultas="incertidumbre-contribucion-",
+        extra="contribuciones",
+        decimales=2,
+    ),
+    GrupoIIEP(
+        clave="restriccion",
+        titulo="Restricción a la Compra de Dólares para Atesoramiento",
+        autores=AUTORES_DLU,
+        resumen="Qué tan difícil y cara es la compra de dólares para ahorro de una persona, mes a mes desde 2006.",
+        descripcion=(
+            "Nivel de restricción, de 0 a 100, que enfrenta una persona humana residente para comprar dólares para "
+            "atesoramiento en el mercado oficial. Combina un puntaje de las reglas de acceso del BCRA (A: 0 sin "
+            "restricciones, 5 sin cupo estrecho pero con requisitos, 25 conformidad previa sobre USD 10.000, 90 cupo "
+            "de USD 200, 100 compra suspendida) con el recargo pagado al comprar (T: impuesto PAIS más percepciones, "
+            "en % del tipo de cambio oficial): R = 100 − (100 − A)/(1 + T/100). Cada mes toma las reglas vigentes el "
+            "último día. Más alto es más restrictivo. El puntaje es una calificación de los autores, no el porcentaje "
+            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen."
+        ),
+        codigos_fuente=("iiep-restriccion",),
+        etiquetas={
+            "restriccion-r-m": "Índice de restricción (R)",
+            "restriccion-a-m": "Puntaje de acceso (A)",
+            "restriccion-t-m": "Recargo impositivo (T)",
+        },
+        destacadas=("restriccion-r-m",),
+        colores={"restriccion-r-m": "#bc2f29", "restriccion-a-m": "#3774AC", "restriccion-t-m": "#c9961a"},
+        color="#bc2f29",
+        cita=CITA_DLU,
+        extra="eventos",
+        hoja_eventos="IIEP Restriccion eventos",
+        escalonado=True,
+        decimales=2,
     ),
     GrupoIIEP(
         clave="itcrb",
@@ -124,6 +203,29 @@ def series_del_grupo(grupo, df_index):
         for etiqueta, id_serie in zip(etiquetas, filas["ID"])
     ]
     return filas
+
+
+def separar_ocultas(grupo, filas):
+    """(visibles, ocultas): las ocultas son las del prefijo `grupo.ocultas` (p. ej. las contribuciones)."""
+    if not grupo.ocultas:
+        return filas, filas.iloc[0:0]
+    ocultas = filas["ID"].astype(str).str.startswith(grupo.ocultas)
+    return filas.loc[~ocultas], filas.loc[ocultas]
+
+
+def tabla_eventos(hoja):
+    """La hoja de eventos de la base, lista para mostrar: fecha de vigencia como texto y sin columnas vacías."""
+    if hoja is None or hoja.empty:
+        return pd.DataFrame()
+    tabla = hoja.copy()
+    fechas = pd.to_datetime(tabla.iloc[:, 0], errors="coerce")
+    tabla = tabla.iloc[:, 1:]
+    tabla.insert(0, "Vigencia", fechas.dt.strftime("%d/%m/%Y"))
+    tabla = tabla.dropna(axis=1, how="all")
+    for columna in tabla.columns[1:]:
+        if pd.api.types.is_numeric_dtype(tabla[columna]):
+            tabla[columna] = [numero(v, 0) if pd.notna(v) else "" for v in tabla[columna]]
+    return tabla.fillna("")
 
 
 def tabla_valores(filas, hojas):
@@ -248,6 +350,8 @@ def _estilos():
         .iiep-baja {{ color: #bc2f29; font-weight: 600; }}
         .iiep-unidad-grafico {{ font-size: 0.8rem; color: #545454; margin: 0.2rem 0 -0.6rem 0; }}
         .iiep-nota {{ font-size: 0.84rem; color: #545454; margin: 0.2rem 0 0.4rem 0; }}
+        .iiep-cita {{ font-size: 0.8rem; color: #545454; line-height: 1.5; max-width: 62rem; margin-top: 0.6rem; }}
+        .iiep-cita b {{ color: #31333F; }}
         .iiep-definiciones dt {{ font-weight: 600; color: #000000; margin-top: 0.8rem; font-size: 0.9rem; }}
         .iiep-definiciones dd {{ margin: 0.15rem 0 0 0; color: #2b2b2b; font-size: 0.86rem; line-height: 1.55; }}
         .iiep-definiciones dd span {{ color: #6b6b6b; }}
@@ -337,7 +441,7 @@ def _mosaico(df_index):
                           on_click=_abrir, args=(grupo.clave,), width="stretch")
 
 
-def _kpis(resumen, filas, colores, notas=None):
+def _kpis(resumen, filas, colores, notas=None, decimales=1):
     unidades = dict(zip(filas["Etiqueta"], filas["Unidad"]))
     notas = notas or {}
     fecha_comun = resumen["Fecha"].mode().iloc[0] if not resumen.empty else None
@@ -354,11 +458,11 @@ def _kpis(resumen, filas, colores, notas=None):
         else:
             cambio = fila["Valor"] - anterior
             clase, flecha = ("iiep-sube", "▲") if cambio >= 0 else ("iiep-baja", "▼")
-            pie = f"{fecha}<span class='{clase}'>{flecha} {numero(abs(cambio))}</span> en 12 meses"
+            pie = f"{fecha}<span class='{clase}'>{flecha} {numero(abs(cambio), decimales)}</span> en 12 meses"
         tarjetas.append(
             f"<div class='iiep-kpi' style='--color:{colores.get(fila['Serie'], '#E3E3E3')}'>"
             f"<div class='iiep-kpi-nombre'>{escape(fila['Serie'])}</div>"
-            f"<div class='iiep-kpi-valor'>{numero(fila['Valor'])}{unidad_html}"
+            f"<div class='iiep-kpi-valor'>{numero(fila['Valor'], decimales)}{unidad_html}"
             f"<div class='iiep-kpi-pie'>{pie}</div>"
             + (f"<div class='iiep-kpi-nota'>{escape(notas[fila['Serie']])}</div>" if fila["Serie"] in notas else "")
             + "</div>"
@@ -374,15 +478,21 @@ def recortar(tabla, anios):
     return tabla[tabla.index >= tabla.index.max() - pd.DateOffset(years=anios)]
 
 
-def _grafico(tabla, colores):
+def _grafico(tabla, colores, decimales=1, escalonado=False, marcas=()):
     una_serie = tabla.shape[1] == 1
     fig = go.Figure()
     for nombre, serie in tabla.items():
         serie = serie.dropna()
         fig.add_trace(go.Scatter(
             x=serie.index, y=serie.values, name=nombre, mode="lines",
-            line=dict(color=colores[nombre], width=2.2), hovertemplate="%{y:,.1f}",
+            line=dict(color=colores[nombre], width=2.2, shape="hv" if escalonado else "linear"),
+            hovertemplate=f"%{{y:,.{decimales}f}}",
         ))
+    if len(tabla.index):
+        desde, hasta = tabla.index.min(), tabla.index.max()
+        for fecha in marcas:
+            if desde <= fecha <= hasta:
+                fig.add_vline(x=fecha, line=dict(color="#9E9E9E", width=1, dash="dot"))
     fig.update_layout(
         separators=",.", hovermode="x unified", template="plotly_white", height=460,
         margin=dict(l=0, r=0, t=12 if una_serie else 30, b=10), showlegend=not una_serie, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
@@ -402,6 +512,62 @@ def _grafico(tabla, colores):
         "displaylogo": False, "locale": "es", "modeBarButtons": [["toImage", "resetScale2d"]],
         "toImageButtonOptions": {"format": "png", "scale": 2},
     })
+
+
+PALETA_CONTRIBUCIONES = (
+    "#1f3b73", "#3774AC", "#7cc9b8", "#049c82", "#8c8c8c", "#c9961a", "#f05f30", "#bc2f29", "#7b4fa0",
+    "#b07cc6", "#5b8e3e", "#a3c86d", "#6b6b6b", "#e7a9a1", "#2b2b2b",
+)
+
+
+def _contribuciones(ocultas, hojas, tabla, anios):
+    """Barras apiladas: el aporte de cada variable al índice, mes a mes; la línea es el índice."""
+    aportes = recortar(tabla_valores(ocultas, hojas), anios)
+    if aportes.empty:
+        return
+    st.markdown("<div class='iiep-seccion'>Contribución de cada variable</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='iiep-nota'>Coeficiente de cada variable por su valor estandarizado, en desvíos estándar del "
+        "índice: las quince barras de un mes suman el índice. Arriba de cero empujan hacia más incertidumbre.</div>",
+        unsafe_allow_html=True,
+    )
+    ultimo = aportes.dropna(how="all").iloc[-1].sort_values(ascending=False)
+    fig = go.Figure()
+    for posicion, nombre in enumerate(ultimo.index):
+        serie = aportes[nombre]
+        fig.add_trace(go.Bar(
+            x=serie.index, y=serie.values, name=nombre.removeprefix("Contribución al índice de incertidumbre: "),
+            marker=dict(color=PALETA_CONTRIBUCIONES[posicion % len(PALETA_CONTRIBUCIONES)], line=dict(width=0)),
+            hovertemplate="%{y:,.2f}",
+        ))
+    indice = recortar(tabla, anios).iloc[:, 0].dropna()
+    fig.add_trace(go.Scatter(x=indice.index, y=indice.values, name=tabla.columns[0], mode="lines",
+                             line=dict(color="#000000", width=1.6), hovertemplate="%{y:,.2f}"))
+    fig.update_layout(
+        barmode="relative", bargap=0, separators=",.", hovermode="x unified", template="plotly_white", height=520,
+        margin=dict(l=0, r=0, t=10, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Poppins, sans-serif", color="#000000", size=12),
+        legend=dict(orientation="h", yanchor="top", y=-0.08, xanchor="left", x=0, font=dict(size=11)),
+        hoverlabel=dict(bgcolor="#FFFFFF", font=dict(color="#000000")),
+    )
+    fig.update_xaxes(type="date", showgrid=False, hoverformat="%m/%Y", nticks=8)
+    fig.update_yaxes(showgrid=True, gridcolor="#EFEFEF", zeroline=True, zerolinecolor="#9E9E9E", tickformat=",.1f")
+    st.plotly_chart(fig, width="stretch", config={
+        "displaylogo": False, "locale": "es", "modeBarButtons": [["toImage", "resetScale2d"]],
+        "toImageButtonOptions": {"format": "png", "scale": 2},
+    })
+
+
+def _eventos(tabla):
+    if tabla.empty:
+        return
+    st.markdown("<div class='iiep-seccion'>Eventos</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='iiep-nota'>Normas que cambian la compra de dólares para atesoramiento de personas humanas o su "
+        "recargo impositivo, por fecha de vigencia. Cada valor rige hasta el próximo cambio.</div>",
+        unsafe_allow_html=True,
+    )
+    st.dataframe(tabla, hide_index=True, width="stretch", height=36 * (len(tabla) + 1) + 3)
 
 
 def _definiciones(filas, nota_comun=""):
@@ -430,15 +596,24 @@ def _detalle(grupo, df_index):
         f"<div class='iiep-cabecera' style='--acento:{grupo.color}'>"
         f"<div class='iiep-grupo-titulo'>{titulo_html(grupo.titulo)}</div>"
         f"<div class='iiep-grupo-autores'>{escape(grupo.autores)}</div>"
-        f"<div class='iiep-grupo-descripcion'>{escape(grupo.descripcion)}{enlace}</div></div>",
+        f"<div class='iiep-grupo-descripcion'>{escape(grupo.descripcion)}{enlace}</div>"
+        + (f"<div class='iiep-cita'><b>Cómo citar:</b> {escape(grupo.cita)}</div>" if grupo.cita else "")
+        + "</div>",
         unsafe_allow_html=True,
     )
 
-    filas = series_del_grupo(grupo, df_index)
+    todas = series_del_grupo(grupo, df_index)
+    filas, ocultas = separar_ocultas(grupo, todas)
     if filas.empty:
         st.info("Las series de este grupo todavía no están en la base publicada.")
         return
-    hojas = utils.load_data_sheets(tuple(filas["Pestaña"].dropna().astype(str).unique()))
+    nombres_hojas = list(todas["Pestaña"].dropna().astype(str).unique())
+    if grupo.hoja_eventos:
+        nombres_hojas.append(grupo.hoja_eventos)
+    try:
+        hojas = utils.load_data_sheets(tuple(nombres_hojas))
+    except ValueError:   # la base publicada todavía no trae la hoja de eventos
+        hojas = utils.load_data_sheets(tuple(nombres_hojas[:-1] if grupo.hoja_eventos else nombres_hojas))
     tabla = tabla_valores(filas, hojas)
     if tabla.empty:
         st.info("No hay datos para las series de este grupo.")
@@ -459,7 +634,8 @@ def _detalle(grupo, df_index):
         unsafe_allow_html=True,
     )
     etiqueta_de = dict(zip(filas["ID"], filas["Etiqueta"]))
-    _kpis(resumen, filas, colores, {etiqueta_de[i]: nota for i, nota in grupo.notas_tarjeta.items() if i in etiqueta_de})
+    _kpis(resumen, filas, colores, {etiqueta_de[i]: nota for i, nota in grupo.notas_tarjeta.items() if i in etiqueta_de},
+          grupo.decimales)
 
     st.markdown("<div class='iiep-seccion'>Evolución</div>", unsafe_allow_html=True)
     if len(nombres) > 1:
@@ -485,15 +661,26 @@ def _detalle(grupo, df_index):
             unidad = unidades.pop()
             texto_unidad = "En millones de dólares estadounidenses" if unidad == "M USD" else unidad
             st.markdown(f"<div class='iiep-unidad-grafico'>{escape(texto_unidad)}</div>", unsafe_allow_html=True)
-        _grafico(recortar(tabla[elegidas], RANGOS[rango]), colores)
+        eventos = tabla_eventos(hojas.get(grupo.hoja_eventos)) if grupo.extra == "eventos" else pd.DataFrame()
+        marcas = pd.to_datetime(eventos["Vigencia"], format="%d/%m/%Y").tolist() if not eventos.empty else []
+        _grafico(recortar(tabla[elegidas], RANGOS[rango]), colores, grupo.decimales, grupo.escalonado, marcas)
+        if marcas:
+            st.caption("Las líneas punteadas marcan cada cambio de regla o de impuesto (detalle en la tabla de eventos).")
     else:
+        rango = list(RANGOS)[-1]
         st.info("Elegí al menos una serie para graficar.")
+
+    if grupo.extra == "contribuciones" and not ocultas.empty:
+        _contribuciones(ocultas, hojas, tabla, RANGOS[rango])
+    if grupo.extra == "eventos":
+        _eventos(tabla_eventos(hojas.get(grupo.hoja_eventos)))
 
     anexos = [(etiqueta, ruta) for etiqueta, ruta in grupo.anexos if os.path.exists(ruta)]
     with st.container(key="iiep_descargas"):
         columnas = st.columns([1] * (1 + len(anexos)) + [max(1, 3 - len(anexos))], gap="small")
         with columnas[0]:
-            datos = tabla.rename_axis("Fecha").reset_index()
+            datos = tabla.join(tabla_valores(ocultas, hojas), how="outer") if not ocultas.empty else tabla
+            datos = datos.rename_axis("Fecha").reset_index()
             st.download_button(
                 "Datos (Excel)", data=_excel(datos, grupo.clave[:31]), icon=":material/download:",
                 file_name=f"IIEP_{grupo.clave}.xlsx", width="stretch",
