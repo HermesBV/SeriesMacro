@@ -86,6 +86,10 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         selector = next(m for m in prueba.multiselect if m.key == "iiep_series_provincial")
         self.assertEqual(selector.value, ["Nacional (agregado)", "CABA", "Partidos del GBA", "Córdoba", "Santa Fe",
                                           "Neuquén"])
+        self.assertIn("Provincia de Buenos Aires (total)", selector.options)
+        self.assertNotIn("Jurisdicciones por encima de junio 2022", selector.options)
+        textos = " ".join(m.value for m in prueba.markdown)
+        self.assertIn("Jurisdicciones con actividad por encima de junio 2022", textos)
         next(t for t in prueba.toggle if t.key == "iiep_base_provincial").set_value(False).run()
         next(r for r in prueba.radio if r.key == "iiep_ranking_provincial").set_value("Interanual").run()
         selector = next(m for m in prueba.multiselect if m.key == "iiep_series_provincial")

@@ -117,7 +117,10 @@ GRUPOS = (
             "variables de tensión macrofinanciera; por eso se lo llama multidimensional. La versión reducida usa diez "
             "variables (sin VIX, riesgo país, su volatilidad, EPU ni MERVAL) y tiene una correlación de 0,981 con la "
             "principal. La versión Google Trends es el primer componente de doce búsquedas en Google (incertidumbre, qué va a pasar, ansiedad, estrés, pánico, nervios, ataque de pánico, conseguir trabajo, qué estudiar, comprar dólares, corralito y devaluación): no está en el documento, la agregan los autores, y tiene una correlación de 0,81 con la principal. Los pesos y la normalización se estimaron en la muestra del documento (2004-01 a 2026-04) y quedan "
-            "fijos para los meses nuevos. Los datos de EPU y Google Trends de 2026 se reconstruyeron desde su fuente."
+            "fijos: en cada mes nuevo, las variables se rehacen desde sus fuentes, se llevan a la escala de la muestra y "
+            "se combinan con los mismos pesos (desde octubre de 2026, la volatilidad del MERVAL sale del MSCI MERVAL). "
+            "La serie difiere levemente de la del documento de trabajo porque los datos de EPU de enero a abril de 2026 "
+            "se reconstruyeron desde su fuente."
         ),
         codigos_fuente=("iiep-incertidumbre",),
         etiquetas={
@@ -178,13 +181,15 @@ GRUPOS = (
     GrupoIIEP(
         clave="provincial",
         titulo="Actividad Provincial",
-        autores="Joaquín Waldman",
-        resumen="Índice mensual de actividad de las 24 provincias y su agregado nacional, desde 2022.",
+        autores="Joaquín Waldman (IIEP, UBA-CONICET)",
+        resumen="Índice mensual de actividad de las 24 jurisdicciones y su agregado nacional, desde 2022.",
         descripcion=(
             "Actividad económica mensual de cada jurisdicción (Buenos Aires, partida en Partidos del GBA y Resto "
             "de Buenos Aires) y su agregado nacional, desde enero de 2022. Combina el EMAE por rama del INDEC, "
             "desestacionalizado, con el peso de cada rama en el empleo de cada provincia. Se recalcula entero con "
-            "cada EMAE, así que toda la serie puede revisarse."
+            "cada EMAE, así que toda la serie puede revisarse. Los niveles no se comparan entre jurisdicciones "
+            "(cada una tiene su propia escala por los pesos): se comparan variaciones, por eso el gráfico arranca en "
+            "base junio 2022 = 100."
         ),
         codigos_fuente=("iiep-actividad-provincial",),
         etiquetas={f"actividad-provincial-{slug}-m": nombre for slug, nombre in (
@@ -196,6 +201,8 @@ GRUPOS = (
             ("salta", "Salta"), ("san-juan", "San Juan"), ("san-luis", "San Luis"), ("santa-cruz", "Santa Cruz"),
             ("santa-fe", "Santa Fe"), ("santiago-del-estero", "Santiago del Estero"),
             ("tierra-del-fuego", "Tierra del Fuego"), ("tucuman", "Tucumán"),
+            ("provincia-de-buenos-aires-total", "Provincia de Buenos Aires (total)"),
+            ("jurisdicciones-por-encima-de-junio-2022", "Jurisdicciones por encima de junio 2022"),
         )},
         destacadas=(
             "actividad-provincial-nacional-m", "actividad-provincial-caba-m", "actividad-provincial-partidos-del-gba-m",
@@ -207,6 +214,8 @@ GRUPOS = (
             "actividad-provincial-santa-fe-m": "#bc2f29", "actividad-provincial-neuquen-m": "#c9961a",
         },
         color="#7b4fa0",
+        cita=("Waldman, J. (2026). «Actividad Provincial». Indicadores IIEP, Instituto Interdisciplinario de Economía "
+              "Política (IIEP, UBA-CONICET)."),
         pagina="provincial",
     ),
     GrupoIIEP(
@@ -813,13 +822,19 @@ def _detalle(grupo, df_index):
 BASE_PROVINCIAL = pd.Timestamp("2022-06-01")
 NACIONAL_PROVINCIAL = "Nacional (agregado)"
 RANGOS_PROVINCIAL = {"5 años": 5, "Todo": None}
+TOTAL_BA = "Provincia de Buenos Aires (total)"
+POR_ENCIMA = "Jurisdicciones por encima de junio 2022"
 VARIACIONES = {"Desde jun-2022": "base", "Interanual": "interanual"}
 NOTA_PROVINCIAL = (
     "Nota metodológica. Para cada jurisdicción, el índice suma el EMAE de cada rama, ponderado por su peso "
     "en el valor agregado nacional y por cuánto más (o menos) pesa esa rama en el empleo de la jurisdicción "
     "que en el del país. Fuentes: EMAE por letra del INDEC (base 2004) desestacionalizado con "
     "X-13ARIMA-SEATS; empleo asalariado registrado privado de 2022 (OEDE/SIPA); valor agregado bruto de 2004 "
-    "(INDEC). Excluye la administración pública. El agregado nacional usa los pesos del país."
+    "(INDEC). Excluye la administración pública y los impuestos netos de subsidios. El agregado nacional usa los "
+    "pesos del país. Los niveles no se comparan entre jurisdicciones: los pesos de cada una no suman 1 (de 0,88 en "
+    "Formosa a 1,72 en Santa Cruz), así que cada una tiene su escala; se comparan variaciones. La provincia de Buenos "
+    "Aires (total) es el promedio simple de Partidos del GBA y Resto de Buenos Aires en base junio 2022 = 100, como "
+    "en el Excel del autor."
 )
 
 
@@ -897,7 +912,10 @@ def _ranking(var, titulo):
                (utils.COLOR_SLIDER_BORDE if valor >= 0 else "#bc2f29") for nombre, valor in orden.items()]
     fig = go.Figure(go.Bar(
         x=orden.values, y=orden.index, orientation="h", marker_color=colores,
-        text=[porcentaje(v) for v in orden.values], textposition="outside", cliponaxis=False,
+        text=[porcentaje(v) for v in orden.values], cliponaxis=False,
+        # Las negativas largas, con la etiqueta adentro: afuera pisaría los nombres en el celular; las cortas, afuera.
+        textposition=["inside" if v < 0 and abs(v) > 0.3 * float(orden.abs().max()) else "outside" for v in orden.values],
+        insidetextanchor="start", insidetextfont=dict(color="#FFFFFF"),
         hovertemplate="%{y}: %{text}<extra></extra>",
     ))
     fig.update_layout(
@@ -912,6 +930,38 @@ def _ranking(var, titulo):
     fig.update_xaxes(showgrid=True, gridcolor="#EFEFEF", zeroline=True, zerolinecolor="#9E9E9E", ticksuffix=" %",
                      range=[minimo - (margen if minimo < 0 else 0), maximo + (margen if maximo > 0 else 0)])
     fig.update_yaxes(tickfont=dict(size=12), automargin=True)
+    st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "locale": "es",
+                                                  "modeBarButtons": [["toImage"]]})
+
+
+def colores_provincial(grupo, filas, elegidas):
+    """Un color distinto por jurisdicción elegida: las destacadas, el suyo fijo; las demás, de una paleta sin los
+    colores reservados de las destacadas."""
+    reservados = set(grupo.colores.values())
+    paleta = [c for c in utils.PALETA_COLORES + ["#7b4fa0", "#8c8c8c", "#7cc9b8", "#6b6b6b", "#a05195", "#2f8f5b",
+                                                 "#d45087", "#665191", "#e69f00", "#56b4e9", "#8c564b", "#17becf",
+                                                 "#9467bd", "#bcbd22", "#ff7f0e", "#1f77b4", "#2ca02c", "#e377c2",
+                                                 "#b07aa1", "#59a14f", "#9c755f", "#4e79a7", "#86bcb6", "#f28e2b"]
+              if c not in reservados]
+    por_etiqueta = dict(zip(filas["Etiqueta"], filas["ID"]))
+    colores = {}
+    for nombre in elegidas:
+        colores[nombre] = grupo.colores.get(por_etiqueta.get(nombre)) or next(
+            (c for c in paleta if c not in colores.values()), "#6b6b6b")
+    return colores
+
+
+def _cuenta(cuenta):
+    """Cuántas de las 24 jurisdicciones están por encima de junio 2022, mes a mes (de 0 a 24)."""
+    fig = go.Figure(go.Bar(x=cuenta.index, y=cuenta.values, marker_color="#7b4fa0",
+                           hovertemplate="%{x|%m/%Y}: %{y:.0f} de 24<extra></extra>"))
+    fig.update_layout(
+        separators=",.", template="plotly_white", height=300, showlegend=False, bargap=0.15,
+        margin=dict(l=0, r=0, t=10, b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Poppins, sans-serif", color="#000000", size=12),
+    )
+    fig.update_xaxes(type="date", showgrid=False, hoverformat="%m/%Y", nticks=8)
+    fig.update_yaxes(range=[0, 24], dtick=4, showgrid=True, gridcolor="#EFEFEF")
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "locale": "es",
                                                   "modeBarButtons": [["toImage"]]})
 
@@ -939,10 +989,12 @@ def _detalle_provincial(grupo, df_index):
     if tabla.empty:
         st.info("No hay datos para las series de este grupo.")
         return
+    cuenta = tabla.pop(POR_ENCIMA).dropna() if POR_ENCIMA in tabla.columns else pd.Series(dtype=float)
     nombres = list(tabla.columns)
     base = rebasar(tabla)
 
-    var_base = variaciones(tabla)
+    # El ranking y las tarjetas comparan las 24 jurisdicciones con Buenos Aires partida: sin el total, que la repite.
+    var_base = variaciones(tabla.drop(columns=[TOTAL_BA], errors="ignore"))
     st.markdown(
         f"<div class='iiep-seccion'>Último dato <span class='iiep-seccion-fecha'>{mes_anio(tabla.index.max())}"
         "</span></div>", unsafe_allow_html=True)
@@ -960,19 +1012,16 @@ def _detalle_provincial(grupo, df_index):
     columnas = st.columns([2, 3], gap="medium")
     with columnas[0]:
         en_base = st.toggle("Base junio 2022 = 100", value=True, key=f"iiep_base_{grupo.clave}")
-    with columnas[1]:
-        rango = st.radio("Período", list(RANGOS_PROVINCIAL), index=len(RANGOS_PROVINCIAL) - 1, horizontal=True,
-                         key=f"iiep_rango_{grupo.clave}", label_visibility="collapsed")
+    rango = "Todo"
+    if tabla.index.min() < tabla.index.max() - pd.DateOffset(years=5):   # con menos, «5 años» y «Todo» son lo mismo
+        with columnas[1]:
+            rango = st.radio("Período", list(RANGOS_PROVINCIAL), index=len(RANGOS_PROVINCIAL) - 1, horizontal=True,
+                             key=f"iiep_rango_{grupo.clave}", label_visibility="collapsed")
     datos = base if en_base and not base.empty else tabla
-    paleta = [grupo.colores.get(i) for i in grupo.destacadas] + utils.PALETA_COLORES + [
-        "#7b4fa0", "#c9961a", "#8c8c8c", "#7cc9b8", "#6b6b6b"]
-    colores = {}
-    for nombre in elegidas:
-        id_serie = dict(zip(filas["Etiqueta"], filas["ID"])).get(nombre)
-        colores[nombre] = grupo.colores.get(id_serie) or next(
-            (c for c in paleta if c and c not in colores.values()), "#6b6b6b")
+    colores = colores_provincial(grupo, filas, elegidas)
     if elegidas:
-        texto = "Índice base junio 2022 = 100" if datos is base else _texto(filas["Unidad"].iloc[0])
+        texto = ("Índice base junio 2022 = 100" if datos is base else
+                 f"{_texto(filas['Unidad'].iloc[0])}: los niveles no se comparan entre jurisdicciones")
         st.markdown(f"<div class='iiep-unidad-grafico'>{escape(texto)}</div>", unsafe_allow_html=True)
         _grafico(recortar(datos[elegidas], RANGOS_PROVINCIAL[rango]), colores)
     else:
@@ -985,7 +1034,12 @@ def _detalle_provincial(grupo, df_index):
     ultimo = mes_anio(tabla.index.max())
     titulo = (f"Variación % de {ultimo} respecto de jun-2022" if VARIACIONES[etiqueta] == "base"
               else f"Variación % interanual de {ultimo}")
-    _ranking(var, titulo)
+    _ranking(var.drop(TOTAL_BA, errors="ignore"), titulo)
+
+    if not cuenta.empty:
+        st.markdown("<div class='iiep-seccion'>Jurisdicciones con actividad por encima de junio 2022</div>",
+                    unsafe_allow_html=True)
+        _cuenta(cuenta)
 
     st.markdown(f"<div class='iiep-nota iiep-metodo'>{escape(NOTA_PROVINCIAL)}</div>", unsafe_allow_html=True)
 

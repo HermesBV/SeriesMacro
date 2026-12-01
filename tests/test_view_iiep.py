@@ -154,17 +154,24 @@ class ActividadProvincialTests(unittest.TestCase):
         self.assertEqual(view_iiep.porcentaje(-0.01), "0,0 %")
         self.assertEqual(view_iiep.porcentaje(None), "s/d")
 
+    def test_ninguna_jurisdiccion_agregada_repite_el_color_de_una_destacada(self):
+        grupo = view_iiep.GRUPOS_POR_CLAVE["provincial"]
+        filas = pd.DataFrame({"ID": list(grupo.etiquetas), "Etiqueta": list(grupo.etiquetas.values())})
+        todas = [n for n in grupo.etiquetas.values() if n != view_iiep.POR_ENCIMA]
+        colores = view_iiep.colores_provincial(grupo, filas, todas)
+        self.assertEqual(len(set(colores.values())), len(todas))
+
     def test_grupo_provincial_tiene_las_26_jurisdicciones_y_autoria_marcada(self):
         grupo = view_iiep.GRUPOS_POR_CLAVE["provincial"]
         # Antes de itcrb, que queda última.
         self.assertEqual([g.clave for g in view_iiep.GRUPOS[-2:]], ["provincial", "itcrb"])
         self.assertEqual(grupo.pagina, "provincial")
-        self.assertEqual(len(grupo.etiquetas), 26)
-        self.assertEqual(len(set(grupo.etiquetas.values())), 26)
+        self.assertEqual(len(grupo.etiquetas), 28)   # 26 jurisdicciones, el total de Buenos Aires y la cuenta
+        self.assertEqual(len(set(grupo.etiquetas.values())), 28)
         self.assertTrue(set(grupo.destacadas) <= set(grupo.etiquetas))
         self.assertEqual([grupo.etiquetas[i] for i in grupo.destacadas],
                          ["Nacional (agregado)", "CABA", "Partidos del GBA", "Córdoba", "Santa Fe", "Neuquén"])
-        self.assertEqual(grupo.autores, "Joaquín Waldman")
+        self.assertEqual(grupo.autores, "Joaquín Waldman (IIEP, UBA-CONICET)")
 
 
 class MapaBurbujasTests(unittest.TestCase):
