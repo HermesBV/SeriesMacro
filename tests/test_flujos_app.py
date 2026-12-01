@@ -76,6 +76,21 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         self.assertEqual(prueba.button_group[0].value, ["Custodia"])
         self.assertFalse(prueba.warning)
 
+    def test_actividad_provincial_abre_con_las_destacadas_y_cambia_de_modo(self):
+        prueba = app(vista="iiep", grupo="provincial")
+        self.assertFalse(prueba.exception)
+        if any("todavía no están" in info.value for info in prueba.info):
+            self.skipTest("la base publicada todavía no trae la actividad provincial")
+        selector = next(m for m in prueba.multiselect if m.key == "iiep_series_provincial")
+        self.assertEqual(selector.value, ["Nacional (agregado)", "CABA", "Partidos del GBA", "Córdoba", "Santa Fe",
+                                          "Neuquén"])
+        next(t for t in prueba.toggle if t.key == "iiep_base_provincial").set_value(False).run()
+        next(r for r in prueba.radio if r.key == "iiep_ranking_provincial").set_value("Interanual").run()
+        selector = next(m for m in prueba.multiselect if m.key == "iiep_series_provincial")
+        selector.set_value([]).run()
+        self.assertFalse(prueba.exception)
+        self.assertTrue(any("al menos una jurisdicción" in info.value for info in prueba.info))
+
     def test_parametros_invalidos_no_rompen_ni_quedan_en_la_url(self):
         prueba = app(vista="iiep", grupo="zzz")
         self.assertFalse(prueba.exception)

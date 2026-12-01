@@ -50,7 +50,7 @@ class GrupoIIEP:
     decimales: int = 1
     # Página propia en lugar del detalle genérico (p. ej. "provincial").
     pagina: str = ""
-    # Nota metodológica breve, arriba del detalle.
+    # Nota metodológica breve, debajo del ranking.
     nota_metodologica: str = ""
 
 
@@ -176,6 +176,47 @@ GRUPOS = (
         destacadas=(utils.ID_HEYMANN,),
         colores={utils.ID_HEYMANN: "#3774AC"},
         color="#3774AC",
+    ),
+    GrupoIIEP(
+        clave="provincial",
+        titulo="Actividad provincial",
+        autores="[Autoría a completar por Hermes]",
+        resumen="Índice mensual de actividad de las 24 provincias y su agregado nacional, desde 2022.",
+        descripcion=(
+            "Actividad económica mensual de cada jurisdicción (Buenos Aires, partida en Partidos del GBA y Resto "
+            "de Buenos Aires) y su agregado nacional, desde enero de 2022. Combina el EMAE por rama del INDEC, "
+            "desestacionalizado, con el peso de cada rama en el empleo de cada provincia. Se recalcula entero con "
+            "cada EMAE, así que toda la serie puede revisarse."
+        ),
+        codigos_fuente=("iiep-actividad-provincial",),
+        etiquetas={f"actividad-provincial-{slug}-m": nombre for slug, nombre in (
+            ("nacional", "Nacional (agregado)"), ("caba", "CABA"), ("partidos-del-gba", "Partidos del GBA"),
+            ("resto-de-buenos-aires", "Resto de Buenos Aires"), ("catamarca", "Catamarca"), ("chaco", "Chaco"),
+            ("chubut", "Chubut"), ("cordoba", "Córdoba"), ("corrientes", "Corrientes"), ("entre-rios", "Entre Ríos"),
+            ("formosa", "Formosa"), ("jujuy", "Jujuy"), ("la-pampa", "La Pampa"), ("la-rioja", "La Rioja"),
+            ("mendoza", "Mendoza"), ("misiones", "Misiones"), ("neuquen", "Neuquén"), ("rio-negro", "Río Negro"),
+            ("salta", "Salta"), ("san-juan", "San Juan"), ("san-luis", "San Luis"), ("santa-cruz", "Santa Cruz"),
+            ("santa-fe", "Santa Fe"), ("santiago-del-estero", "Santiago del Estero"),
+            ("tierra-del-fuego", "Tierra del Fuego"), ("tucuman", "Tucumán"),
+        )},
+        destacadas=(
+            "actividad-provincial-nacional-m", "actividad-provincial-caba-m", "actividad-provincial-partidos-del-gba-m",
+            "actividad-provincial-cordoba-m", "actividad-provincial-santa-fe-m", "actividad-provincial-neuquen-m",
+        ),
+        colores={
+            "actividad-provincial-nacional-m": "#1f3b73", "actividad-provincial-caba-m": "#f05f30",
+            "actividad-provincial-partidos-del-gba-m": "#049c82", "actividad-provincial-cordoba-m": "#3774AC",
+            "actividad-provincial-santa-fe-m": "#bc2f29", "actividad-provincial-neuquen-m": "#c9961a",
+        },
+        nota_metodologica=(
+            "Nota metodológica. Para cada jurisdicción, el índice suma el EMAE de cada rama, ponderado por su peso "
+            "en el valor agregado nacional y por cuánto más (o menos) pesa esa rama en el empleo de la jurisdicción "
+            "que en el del país. Fuentes: EMAE por letra del INDEC (base 2004) desestacionalizado con "
+            "X-13ARIMA-SEATS; empleo asalariado registrado privado de 2022 (OEDE/SIPA); valor agregado bruto de 2004 "
+            "(INDEC). Excluye la administración pública. El agregado nacional usa los pesos del país."
+        ),
+        color="#7b4fa0",
+        pagina="provincial",
     ),
 )
 GRUPOS_POR_CLAVE = {grupo.clave: grupo for grupo in GRUPOS}

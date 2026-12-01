@@ -140,6 +140,17 @@ class ActividadProvincialTests(unittest.TestCase):
         self.assertEqual(view_iiep.porcentaje(-0.01), "0,0 %")
         self.assertEqual(view_iiep.porcentaje(None), "s/d")
 
+    def test_grupo_provincial_tiene_las_26_jurisdicciones_y_autoria_marcada(self):
+        grupo = view_iiep.GRUPOS_POR_CLAVE["provincial"]
+        self.assertIs(view_iiep.GRUPOS[-1], grupo)
+        self.assertEqual(grupo.pagina, "provincial")
+        self.assertEqual(len(grupo.etiquetas), 26)
+        self.assertEqual(len(set(grupo.etiquetas.values())), 26)
+        self.assertTrue(set(grupo.destacadas) <= set(grupo.etiquetas))
+        self.assertEqual([grupo.etiquetas[i] for i in grupo.destacadas],
+                         ["Nacional (agregado)", "CABA", "Partidos del GBA", "Córdoba", "Santa Fe", "Neuquén"])
+        self.assertIn("[Autoría a completar por Hermes]", grupo.autores)
+
 
 class MapaBurbujasTests(unittest.TestCase):
     def test_burbujas_con_punto_de_miles_y_sin_clasificar_gris(self):
