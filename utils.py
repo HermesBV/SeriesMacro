@@ -3,7 +3,15 @@ import pandas as pd
 import os
 import base64
 import io
+import threading
 import zipfile
+
+try:
+    import python_calamine  # noqa: F401
+    # BD.xlsx pesa 42 MB: openpyxl tarda ~14 s en abrirla por cada lectura, calamine ~0,1 s.
+    EXCEL_ENGINE = 'calamine'
+except ImportError:
+    EXCEL_ENGINE = None
 
 # --- CONFIGURACIÓN DE RUTAS Y CONSTANTES ---
 FILE_PATH = 'bds/BD.xlsx'
@@ -204,7 +212,8 @@ def _load_metadata(database_version):
     if not os.path.exists(INDEX_PATH):
         st.error(f"No se encontró el índice en {INDEX_PATH}.")
         return None
-    with pd.ExcelFile(FILE_PATH) as excel_file, pd.ExcelFile(INDEX_PATH) as index_file:
+    with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file, \
+            pd.ExcelFile(INDEX_PATH, engine=EXCEL_ENGINE) as index_file:
         df = _load_coded_metadata(index_file)
         if df is None:
             raise ValueError(
@@ -221,14 +230,34 @@ def load_metadata():
     return _load_metadata(_database_version())
 
 
+@st.cache_resource(show_spinner=False)
+def _precarga(database_version, _tareas):
+    """Corre una vez por proceso y versión de la base, en un hilo: llena la caché (compartida por todas las
+    sesiones) mientras se muestra la primera página, para que después ninguna vista lea BD.xlsx."""
+    def correr():
+        for tarea in _tareas:
+            try:
+                tarea()
+            except Exception as error:   # la vista vuelve a intentarlo y muestra el error
+                print(f'precarga: {tarea.__qualname__}: {error}', flush=True)
+    hilo = threading.Thread(target=correr, name='precarga', daemon=True)
+    hilo.start()
+    return hilo
+
+
+def precargar(*tareas):
+    """Lanza la precarga en segundo plano la primera vez que corre la app (o cuando cambia la base)."""
+    return _precarga(_database_version(), tareas)
+
+
 def sort_classification_values(values):
     """Ubica los valores sin clasificación al final de los selectores."""
     return sorted(values, key=lambda value: (str(value).casefold() == 'sin clasificar', str(value).casefold()))
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_sheet_names(database_version):
-    with pd.ExcelFile(FILE_PATH) as excel_file:
+    with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file:
         return tuple(excel_file.sheet_names)
 
 
@@ -236,21 +265,21 @@ def load_sheet_names():
     return _load_sheet_names(_database_version())
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_data_sheets(sheet_names, database_version):
     names = [name for name in dict.fromkeys(sheet_names) if name]
-    return pd.read_excel(FILE_PATH, sheet_name=names) if names else {}
+    return pd.read_excel(FILE_PATH, sheet_name=names, engine=EXCEL_ENGINE) if names else {}
 
 
 def load_data_sheets(sheet_names):
     return _load_data_sheets(sheet_names, _database_version())
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_heymann_data(database_version):
     """Obtiene la serie mensual bilateral con EE.UU. desde el inventario maestro."""
-    with pd.ExcelFile(FILE_PATH) as excel_file:
-        metadata = pd.read_excel(INDEX_PATH, sheet_name='Codificacion')
+    with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file:
+        metadata = pd.read_excel(INDEX_PATH, sheet_name='Codificacion', engine=EXCEL_ENGINE)
         row = metadata.loc[
             metadata['Código fuente'].astype(str).str.strip().eq(SOURCE_HEYMANN)
             & metadata['ID'].astype(str).str.strip().eq(ID_HEYMANN)

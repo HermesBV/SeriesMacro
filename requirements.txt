@@ -2,6 +2,7 @@ streamlit
 pandas
 plotly
 openpyxl
+python-calamine
 numpy
 Pillow
 seaborn

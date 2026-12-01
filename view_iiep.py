@@ -52,9 +52,9 @@ class GrupoIIEP:
     pagina: str = ""
 
 
-AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas, Hermes Fernández y Fernando Toledo"
+AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas y Hermes Fernández"
 CITA_DLU = (
-    "Mira, P. J., Montes Rojas, G., Fernández, H. y Toledo, F. (2026). «Dollars Left Untouched: Dollar-Purchase "
+    "Mira, P. J., Montes Rojas, G. y Fernández, H. (2026). «Dollars Left Untouched: Dollar-Purchase "
     "Restrictions, Real Appreciation, and Consumption Smoothing in Argentina». Documento de trabajo presentado en la "
     "LXI Reunión Anual de la Asociación Argentina de Economía Política (AAEP), Universidad Nacional de Tucumán, "
     "18 al 20 de noviembre de 2026."
@@ -141,7 +141,7 @@ GRUPOS = (
             "de USD 200, 100 compra suspendida) con el recargo pagado al comprar (T: impuesto PAIS más percepciones, "
             "en % del tipo de cambio oficial): R = 100 − (100 − A)/(1 + T/100). Cada mes toma las reglas vigentes el "
             "último día. Más alto es más restrictivo. El puntaje es una calificación de los autores, no el porcentaje "
-            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen. La historia hasta agosto de 2026 es la del documento; desde septiembre de 2026 los valores son provisorios hasta que los confirme el repositorio de los autores."
+            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen."
         ),
         codigos_fuente=("iiep-restriccion",),
         etiquetas={
@@ -151,7 +151,6 @@ GRUPOS = (
         },
         destacadas=("restriccion-r-m",),
         colores={"restriccion-r-m": "#bc2f29", "restriccion-a-m": "#3774AC", "restriccion-t-m": "#c9961a"},
-        notas_tarjeta={"restriccion-r-m": "Provisorio desde sep-2026.", "restriccion-a-m": "Provisorio desde sep-2026.", "restriccion-t-m": "Provisorio desde sep-2026."},
         color="#bc2f29",
         cita=CITA_DLU,
         extra="eventos",
@@ -161,7 +160,7 @@ GRUPOS = (
     ),
     GrupoIIEP(
         clave="provincial",
-        titulo="Actividad provincial",
+        titulo="Actividad Provincial",
         autores="Joaquín Waldman",
         resumen="Índice mensual de actividad de las 24 provincias y su agregado nacional, desde 2022.",
         descripcion=(
@@ -241,6 +240,22 @@ def series_del_grupo(grupo, df_index):
         for etiqueta, id_serie in zip(etiquetas, filas["ID"])
     ]
     return filas
+
+
+def hojas_iiep(df_index):
+    """Todas las hojas de BD.xlsx que usan los indicadores IIEP: una sola lectura (y una sola entrada de
+    caché) para todas las páginas, que la app precarga al arrancar."""
+    disponibles = set(utils.load_sheet_names())
+    nombres = []
+    for grupo in GRUPOS:
+        nombres += list(series_del_grupo(grupo, df_index)["Pestaña"].dropna().astype(str))
+        if grupo.hoja_eventos:
+            nombres.append(grupo.hoja_eventos)
+    return tuple(sorted({nombre for nombre in nombres if nombre in disponibles}))
+
+
+def cargar_hojas(df_index):
+    return utils.load_data_sheets(hojas_iiep(df_index))
 
 
 def separar_ocultas(grupo, filas):
@@ -657,13 +672,7 @@ def _detalle(grupo, df_index):
     if filas.empty:
         st.info("Las series de este grupo todavía no están en la base publicada.")
         return
-    nombres_hojas = list(todas["Pestaña"].dropna().astype(str).unique())
-    if grupo.hoja_eventos:
-        nombres_hojas.append(grupo.hoja_eventos)
-    try:
-        hojas = utils.load_data_sheets(tuple(nombres_hojas))
-    except ValueError:   # la base publicada todavía no trae la hoja de eventos
-        hojas = utils.load_data_sheets(tuple(nombres_hojas[:-1] if grupo.hoja_eventos else nombres_hojas))
+    hojas = cargar_hojas(df_index)
     tabla = tabla_valores(filas, hojas)
     if tabla.empty:
         st.info("No hay datos para las series de este grupo.")
@@ -746,7 +755,7 @@ def _detalle(grupo, df_index):
         _definiciones(filas, grupo.nota_comun)
 
 
-# --- Actividad provincial ----------------------------------------------------
+# --- Actividad Provincial ----------------------------------------------------
 
 BASE_PROVINCIAL = pd.Timestamp("2022-06-01")
 NACIONAL_PROVINCIAL = "Nacional (agregado)"
@@ -872,7 +881,7 @@ def _detalle_provincial(grupo, df_index):
     if filas.empty:
         st.info("Las series de este grupo todavía no están en la base publicada.")
         return
-    hojas = utils.load_data_sheets(tuple(filas["Pestaña"].dropna().astype(str).unique()))
+    hojas = cargar_hojas(df_index)
     tabla = tabla_valores(filas, hojas)
     if tabla.empty:
         st.info("No hay datos para las series de este grupo.")

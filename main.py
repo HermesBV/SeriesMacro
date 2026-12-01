@@ -252,6 +252,9 @@ def main():
     df_index = utils.load_metadata()
     if df_index is None:
         return
+    # Las hojas de los indicadores IIEP y de Heymann se leen en segundo plano una vez por proceso:
+    # al entrar a esas vistas ya están en la caché compartida.
+    utils.precargar(lambda: view_iiep.cargar_hojas(df_index), utils.load_heymann_data)
     has_heymann_data = (
         df_index['Código fuente'].astype(str).eq(utils.SOURCE_HEYMANN)
         & df_index['ID'].astype(str).eq(utils.ID_HEYMANN)

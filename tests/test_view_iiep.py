@@ -30,6 +30,13 @@ class IndicadoresIIEPTests(unittest.TestCase):
         self.assertEqual(reservas["Etiqueta"].tolist(), ["Brutas", "Netas"])
         self.assertEqual(itcrb["ID"].tolist(), ["itcrb-eeuu-empalmado-importacion-m"])
 
+    def test_todas_las_paginas_iiep_leen_una_sola_entrada_de_cache(self):
+        from unittest import mock
+        with mock.patch("utils.load_sheet_names", return_value=("IIEP Reservas M", "IIEP ITCRB EEUU M", "BCRA D")):
+            hojas = view_iiep.hojas_iiep(inventario())
+        # Sólo las de los grupos IIEP y que existen en la base (la de eventos falta en este inventario).
+        self.assertEqual(hojas, ("IIEP ITCRB EEUU M", "IIEP Reservas M"))
+
     def test_etiquetas_repetidas_se_distinguen_por_id(self):
         df = inventario()
         extra = df.iloc[[0]].assign(ID="rin-otra-m", **{"Nombre serie": "Netas"})

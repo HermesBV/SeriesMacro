@@ -62,7 +62,8 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         self.assertIn("Comunicación A 8226", eventos["Norma BCRA"].tolist())
         self.assertEqual(eventos["Vigencia"].iloc[0], "01/01/2006")
         textos = " ".join(m.value for m in prueba.markdown)
-        self.assertIn("Provisorio desde sep-2026.", textos)
+        self.assertNotIn("rovisori", textos)
+        self.assertNotIn("Toledo", textos)
 
     def test_seleccion_vacia_y_seleccion_conservada(self):
         prueba = app(vista="iiep", grupo="reservas")
