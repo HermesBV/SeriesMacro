@@ -50,8 +50,6 @@ class GrupoIIEP:
     decimales: int = 1
     # Página propia en lugar del detalle genérico (p. ej. "provincial").
     pagina: str = ""
-    # Nota metodológica breve, debajo del ranking.
-    nota_metodologica: str = ""
 
 
 AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas, Hermes Fernández y Fernando Toledo"
@@ -192,13 +190,6 @@ GRUPOS = (
             "actividad-provincial-partidos-del-gba-m": "#049c82", "actividad-provincial-cordoba-m": "#3774AC",
             "actividad-provincial-santa-fe-m": "#bc2f29", "actividad-provincial-neuquen-m": "#c9961a",
         },
-        nota_metodologica=(
-            "Nota metodológica. Para cada jurisdicción, el índice suma el EMAE de cada rama, ponderado por su peso "
-            "en el valor agregado nacional y por cuánto más (o menos) pesa esa rama en el empleo de la jurisdicción "
-            "que en el del país. Fuentes: EMAE por letra del INDEC (base 2004) desestacionalizado con "
-            "X-13ARIMA-SEATS; empleo asalariado registrado privado de 2022 (OEDE/SIPA); valor agregado bruto de 2004 "
-            "(INDEC). Excluye la administración pública. El agregado nacional usa los pesos del país."
-        ),
         color="#7b4fa0",
         pagina="provincial",
     ),
@@ -395,9 +386,6 @@ def _estilos():
         .iiep-otra-fecha {{ color: #7b4fa0; font-weight: 600; }}
         .iiep-kpis {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin: 0 0 1.8rem 0; }}
         .iiep-kpis.iiep-unica {{ grid-template-columns: minmax(0, 340px); }}
-        .iiep-kpis.iiep-cuatro {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }}
-        .iiep-pendiente {{ color: #bc2f29; font-weight: 600; }}
-        .iiep-metodo {{ border-left: 3px solid #E3E3E3; padding-left: 0.8rem; max-width: 62rem; line-height: 1.55; }}
         .iiep-kpi {{ border: 1px solid #E3E3E3; border-left: 4px solid var(--color); border-radius: 8px;
                      padding: 0.7rem 0.9rem; background: #FFFFFF; min-width: 0; }}
         .iiep-kpi-nombre {{ font-size: 0.8rem; color: #545454; font-weight: 600; }}
@@ -450,7 +438,6 @@ def _estilos():
         .st-key-iiep_volver div.stButton > button:hover p {{ text-decoration: underline; }}
         @media (max-width: 900px) {{
             .iiep-kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }}
-            .iiep-kpis.iiep-cuatro {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
         }}
         @media (max-width: 640px) {{
             .iiep-kpis.iiep-unica {{ grid-template-columns: minmax(0, 1fr); }}
@@ -650,6 +637,8 @@ def _definiciones(filas, nota_comun=""):
 
 
 def _detalle(grupo, df_index):
+    if grupo.pagina == "provincial":
+        return _detalle_provincial(grupo, df_index)
     st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
     enlace = (f" <a href='{grupo.documento}' target='_blank' rel='noopener noreferrer'>Documento de trabajo ↗</a>"
               if grupo.documento else "")
@@ -763,6 +752,29 @@ BASE_PROVINCIAL = pd.Timestamp("2022-06-01")
 NACIONAL_PROVINCIAL = "Nacional (agregado)"
 RANGOS_PROVINCIAL = {"5 años": 5, "Todo": None}
 VARIACIONES = {"Desde jun-2022": "base", "Interanual": "interanual"}
+NOTA_PROVINCIAL = (
+    "Nota metodológica. Para cada jurisdicción, el índice suma el EMAE de cada rama, ponderado por su peso "
+    "en el valor agregado nacional y por cuánto más (o menos) pesa esa rama en el empleo de la jurisdicción "
+    "que en el del país. Fuentes: EMAE por letra del INDEC (base 2004) desestacionalizado con "
+    "X-13ARIMA-SEATS; empleo asalariado registrado privado de 2022 (OEDE/SIPA); valor agregado bruto de 2004 "
+    "(INDEC). Excluye la administración pública. El agregado nacional usa los pesos del país."
+)
+
+
+def _estilos_provincial():
+    st.markdown(
+        """
+        <style>
+        .iiep-kpis.iiep-cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .iiep-pendiente { color: #bc2f29; font-weight: 600; }
+        .iiep-metodo { border-left: 3px solid #E3E3E3; padding-left: 0.8rem; max-width: 62rem; line-height: 1.55; }
+        @media (max-width: 900px) {
+            .iiep-kpis.iiep-cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def rebasar(tabla, fecha=BASE_PROVINCIAL):
@@ -843,6 +855,7 @@ def _ranking(var, titulo):
 
 
 def _detalle_provincial(grupo, df_index):
+    _estilos_provincial()
     st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
     # Autoría entre corchetes: dato pendiente, se marca a la vista.
     pendiente = " iiep-pendiente" if grupo.autores.strip().startswith("[") else ""
@@ -912,9 +925,7 @@ def _detalle_provincial(grupo, df_index):
               else f"Variación % interanual de {ultimo}")
     _ranking(var, titulo)
 
-    if grupo.nota_metodologica:
-        st.markdown(f"<div class='iiep-nota iiep-metodo'>{escape(grupo.nota_metodologica)}</div>",
-                    unsafe_allow_html=True)
+    st.markdown(f"<div class='iiep-nota iiep-metodo'>{escape(NOTA_PROVINCIAL)}</div>", unsafe_allow_html=True)
 
     seleccion = datos[elegidas] if elegidas else datos
     descarga = seleccion.rename_axis("Fecha").reset_index()
@@ -945,7 +956,5 @@ def show(df_index):
         st.query_params.pop("grupo", None)
     if grupo is None:
         _mosaico(df_index)
-    elif grupo.pagina == "provincial":
-        _detalle_provincial(grupo, df_index)
     else:
         _detalle(grupo, df_index)
