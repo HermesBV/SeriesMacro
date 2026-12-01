@@ -449,7 +449,8 @@ def _estilos():
         }}
         .st-key-iiep_volver div.stButton > button:hover p {{ text-decoration: underline; }}
         @media (max-width: 900px) {{
-            .iiep-kpis, .iiep-kpis.iiep-cuatro {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }}
+            .iiep-kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }}
+            .iiep-kpis.iiep-cuatro {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
         }}
         @media (max-width: 640px) {{
             .iiep-kpis.iiep-unica {{ grid-template-columns: minmax(0, 1fr); }}
@@ -843,11 +844,15 @@ def _ranking(var, titulo):
 
 def _detalle_provincial(grupo, df_index):
     st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
+    # Autoría entre corchetes: dato pendiente, se marca a la vista.
+    pendiente = " iiep-pendiente" if grupo.autores.strip().startswith("[") else ""
     st.markdown(
         f"<div class='iiep-cabecera' style='--acento:{grupo.color}'>"
         f"<div class='iiep-grupo-titulo'>{titulo_html(grupo.titulo)}</div>"
-        f"<div class='iiep-grupo-autores iiep-pendiente'>{escape(grupo.autores)}</div>"
-        f"<div class='iiep-grupo-descripcion'>{escape(grupo.descripcion)}</div></div>",
+        f"<div class='iiep-grupo-autores{pendiente}'>{escape(grupo.autores)}</div>"
+        f"<div class='iiep-grupo-descripcion'>{escape(grupo.descripcion)}</div>"
+        + (f"<div class='iiep-cita'><b>Cómo citar:</b> {escape(grupo.cita)}</div>" if grupo.cita else "")
+        + "</div>",
         unsafe_allow_html=True,
     )
     filas = series_del_grupo(grupo, df_index)
