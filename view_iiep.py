@@ -59,7 +59,8 @@ AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas y Hermes Fernández"
 CITA_DLU = (
     "Mira, P. J., Montes Rojas, G. y Fernández, H. (2026). «Dollars Left Untouched: Dollar-Purchase "
     "Restrictions, Real Appreciation, and Consumption Smoothing in Argentina». Documento de trabajo presentado en la "
-    "LXI Reunión Anual de la Asociación Argentina de Economía Política (AAEP), Universidad Nacional de Tucumán, "
+    "LXI Reunión Anual de la Asociación Argentina de Economía Política (AAEP), Facultad de Ciencias Económicas, "
+    "Universidad Nacional de Tucumán, "
     "18 al 20 de noviembre de 2026."
 )
 
@@ -139,9 +140,9 @@ GRUPOS = (
         resumen="Qué tan difícil y cara es la compra de dólares para ahorro de una persona, mes a mes desde 2006.",
         descripcion=(
             "Nivel de restricción, de 0 a 100, que enfrenta una persona humana residente para comprar dólares para "
-            "atesoramiento en el mercado oficial. Combina un puntaje de las reglas de acceso del BCRA (A: 0 sin "
-            "restricciones generales, 5 sin cupo estrecho pero con requisitos, 25 conformidad previa sobre USD 10.000, 90 cupo "
-            "de USD 200, 100 compra suspendida) con el recargo pagado al comprar (T: impuesto PAIS más percepciones, "
+            "atesoramiento en el mercado oficial. Combina un puntaje de las reglas de acceso del BCRA (A; por ejemplo: 0 "
+            "sin restricciones generales, 5 sin cupo estrecho pero con requisitos, 25 conformidad previa sobre USD 10.000, "
+            "90 cupo de USD 200 o una reapertura comparable, 100 compra suspendida) con el recargo pagado al comprar (T: impuesto PAIS más percepciones, "
             "en % del tipo de cambio oficial): R = 100 − (100 − A)/(1 + T/100). Cada mes toma las reglas vigentes el "
             "último día. Más alto es más restrictivo. El puntaje es una calificación de los autores, no el porcentaje "
             "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen."
@@ -294,7 +295,15 @@ def tabla_eventos(hoja):
     for columna in tabla.columns[1:]:
         if pd.api.types.is_numeric_dtype(tabla[columna]):
             tabla[columna] = [numero(v, 0) if pd.notna(v) else "" for v in tabla[columna]]
-    return tabla.fillna("")
+    tabla = tabla.fillna("")
+    # La regla de acceso y el cambio impositivo van en una sola columna: las filas sólo impositivas no quedan
+    # vacías a la vista.
+    textos = [c for c in ("Regla de acceso", "Cambio impositivo") if c in tabla.columns]
+    if textos:
+        cambio = tabla[textos].apply(lambda fila: " ".join(t for t in fila.astype(str) if t.strip()), axis=1)
+        tabla = tabla.drop(columns=textos)
+        tabla.insert(2 if "Norma BCRA" in tabla.columns else 1, "Cambio", cambio)
+    return tabla.rename(columns={"Norma BCRA": "Norma"})
 
 
 def meses_con_cambio(tabla):
@@ -429,6 +438,7 @@ def _estilos():
         .iiep-kpi-pie {{ font-size: 0.76rem; color: #6b6b6b; margin-top: 0.25rem; line-height: 1.45; }}
         .iiep-sube {{ color: {verde}; font-weight: 600; }}
         .iiep-baja {{ color: #bc2f29; font-weight: 600; }}
+        .iiep-igual {{ color: #6b6b6b; font-weight: 600; }}
         .iiep-unidad-grafico {{ font-size: 0.8rem; color: #545454; margin: 0.2rem 0 -0.6rem 0; }}
         .iiep-nota {{ font-size: 0.84rem; color: #545454; margin: 0.2rem 0 0.4rem 0; }}
         .iiep-cita {{ font-size: 0.8rem; color: #545454; line-height: 1.5; max-width: 62rem; margin-top: 0.6rem; }}
@@ -546,7 +556,10 @@ def _kpis(resumen, filas, colores, notas=None, decimales=1):
             pie = fecha or "&nbsp;"
         else:
             cambio = fila["Valor"] - anterior
-            clase, flecha = ("iiep-sube", "▲") if cambio >= 0 else ("iiep-baja", "▼")
+            if abs(cambio) < 0.5 * 10 ** -decimales:   # sin cambio a la precisión que se muestra
+                clase, flecha = "iiep-igual", "="
+            else:
+                clase, flecha = ("iiep-sube", "▲") if cambio > 0 else ("iiep-baja", "▼")
             pie = f"{fecha}<span class='{clase}'>{flecha} {numero(abs(cambio), decimales)}</span> en 12 meses"
         tarjetas.append(
             f"<div class='iiep-kpi' style='--color:{colores.get(fila['Serie'], '#E3E3E3')}'>"
@@ -567,13 +580,22 @@ def recortar(tabla, anios):
     return tabla[tabla.index >= tabla.index.max() - pd.DateOffset(years=anios)]
 
 
+def formato_eje(tabla):
+    """Decimales de los rótulos del eje Y según el rango: con un rango chico, enteros repetirían rótulos."""
+    valores = tabla.to_numpy(dtype=float)
+    valores = valores[~pd.isna(valores)]
+    rango = float(valores.max() - valores.min()) if valores.size else 0.0
+    return ",.0f" if rango >= 10 else ",.1f" if rango >= 1 else ",.2f"
+
+
 def _grafico(tabla, colores, decimales=1, escalonado=False, marcas=()):
     una_serie = tabla.shape[1] == 1
     fig = go.Figure()
     for nombre, serie in tabla.items():
-        serie = serie.dropna()
+        # En escalón, un mes sin dato (T con la compra suspendida) queda como hueco; si no, se une.
+        serie = serie.loc[serie.first_valid_index():serie.last_valid_index()] if escalonado else serie.dropna()
         fig.add_trace(go.Scatter(
-            x=serie.index, y=serie.values, name=nombre, mode="lines",
+            x=serie.index, y=serie.values, name=nombre, mode="lines", connectgaps=not escalonado,
             line=dict(color=colores[nombre], width=2.2, shape="hv" if escalonado else "linear"),
             hovertemplate=f"%{{y:,.{decimales}f}}",
         ))
@@ -595,7 +617,7 @@ def _grafico(tabla, colores, decimales=1, escalonado=False, marcas=()):
     )
     fig.update_yaxes(
         showgrid=True, gridcolor="#EFEFEF", zeroline=True, zerolinecolor="#9E9E9E", zerolinewidth=1,
-        tickformat=",.0f",
+        tickformat=formato_eje(tabla),
     )
     st.plotly_chart(fig, width="stretch", config={
         "displaylogo": False, "locale": "es", "modeBarButtons": [["toImage", "resetScale2d"]],
@@ -656,7 +678,10 @@ def _eventos(tabla):
         "recargo impositivo, por fecha de vigencia. Cada valor rige hasta el próximo cambio.</div>",
         unsafe_allow_html=True,
     )
-    st.dataframe(tabla, hide_index=True, width="stretch", height=36 * (len(tabla) + 1) + 3)
+    st.dataframe(tabla, hide_index=True, width="stretch", height=36 * (len(tabla) + 1) + 3, column_config={
+        "Vigencia": st.column_config.TextColumn(pinned=True, width="small"),
+        "Cambio": st.column_config.TextColumn(width="large"),
+    })
 
 
 def _definiciones(filas, nota_comun=""):

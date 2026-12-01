@@ -76,13 +76,20 @@ class IndicadoresIIEPTests(unittest.TestCase):
     def test_tabla_de_eventos(self):
         hoja = pd.DataFrame({"fecha": pd.to_datetime(["2025-04-14", "2026-01-01"]),
                              "Norma BCRA": ["Comunicación A 8226", None], "Vacía": [None, None],
-                             "Puntaje de acceso (A)": [5.0, None]})
+                             "Puntaje de acceso (A)": [5.0, None], "Regla de acceso": ["Se levanta el cepo.", None],
+                             "Cambio impositivo": [None, "Baja la percepción."]})
         tabla = view_iiep.tabla_eventos(hoja)
-        self.assertEqual(tabla.columns.tolist(), ["Vigencia", "Norma BCRA", "Puntaje de acceso (A)"])
+        self.assertEqual(tabla.columns.tolist(), ["Vigencia", "Norma", "Cambio", "Puntaje de acceso (A)"])
         self.assertEqual(tabla["Puntaje de acceso (A)"].tolist(), ["5", ""])
         self.assertEqual(tabla["Vigencia"].tolist(), ["14/04/2025", "01/01/2026"])
-        self.assertEqual(tabla["Norma BCRA"].iloc[1], "")
+        self.assertEqual(tabla["Norma"].iloc[1], "")
+        self.assertEqual(tabla["Cambio"].tolist(), ["Se levanta el cepo.", "Baja la percepción."])
         self.assertTrue(view_iiep.tabla_eventos(None).empty)
+
+    def test_el_eje_y_rotula_con_los_decimales_que_pide_el_rango(self):
+        self.assertEqual(view_iiep.formato_eje(pd.DataFrame({"a": [-1.2, 2.9]})), ",.1f")
+        self.assertEqual(view_iiep.formato_eje(pd.DataFrame({"a": [0.1, 0.6]})), ",.2f")
+        self.assertEqual(view_iiep.formato_eje(pd.DataFrame({"a": [0, 100]})), ",.0f")
 
     def test_los_indicadores_nuevos_citan_el_documento(self):
         for clave in ("incertidumbre", "restriccion"):

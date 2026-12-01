@@ -59,7 +59,8 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         self.assertFalse(prueba.exception)
         self.assertEqual(prueba.button_group[0].value, ["Índice de restricción (R)"])
         eventos = prueba.dataframe[0].value
-        self.assertIn("Comunicación A 8226", eventos["Norma BCRA"].tolist())
+        self.assertIn("Comunicación A 8226", eventos["Norma"].tolist())
+        self.assertFalse((eventos["Cambio"] == "").any())   # las filas sólo impositivas también dicen qué cambió
         self.assertEqual(eventos["Vigencia"].iloc[0], "01/01/2006")
         textos = " ".join(m.value for m in prueba.markdown)
         self.assertNotIn("rovisori", textos)
