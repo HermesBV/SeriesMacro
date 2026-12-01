@@ -107,13 +107,13 @@ GRUPOS = (
             "incertidumbre, brecha y volatilidad del A3500 y del dólar blue, volatilidad de las tasas BAIBAR y "
             "BADLAR, del MERVAL y del riesgo país, el nivel del riesgo país, el VIX, la confianza del consumidor y "
             "en el gobierno (UTDT, con signo invertido), la incertidumbre de política económica (EPU) y búsquedas "
-            "en Google sobre incertidumbre, ansiedad y decisiones económicas. El primer componente explica el 38,8 % "
+            "en Google sobre incertidumbre, ansiedad y decisiones económicas. El primer componente explica el 41,3 % "
             "de la varianza y todas las variables pesan con el mismo signo. Se expresa en desvíos estándar: 0 es el "
             "promedio de 2004-2026 y más alto es más incertidumbre. Combina medidas estrictas de incertidumbre con "
             "variables de tensión macrofinanciera; por eso se lo llama multidimensional. La versión reducida usa diez "
-            "variables (sin VIX, riesgo país, su volatilidad, EPU ni MERVAL) y tiene una correlación de 0,988 con la "
-            "principal. La versión Google Trends es el primer componente de doce búsquedas en Google (incertidumbre, qué va a pasar, ansiedad, estrés, pánico, nervios, ataque de pánico, conseguir trabajo, qué estudiar, comprar dólares, corralito y devaluación): no está en el documento, la agregan los autores, y tiene una correlación de 0,81 con la principal. Los pesos y la normalización son los del documento (muestra 2004-01 a 2026-04) y quedan fijos "
-            "para los meses nuevos."
+            "variables (sin VIX, riesgo país, su volatilidad, EPU ni MERVAL) y tiene una correlación de 0,981 con la "
+            "principal. La versión Google Trends es el primer componente de doce búsquedas en Google (incertidumbre, qué va a pasar, ansiedad, estrés, pánico, nervios, ataque de pánico, conseguir trabajo, qué estudiar, comprar dólares, corralito y devaluación): no está en el documento, la agregan los autores, y tiene una correlación de 0,81 con la principal. Los pesos y la normalización se estimaron en la muestra del documento (2004-01 a 2026-04) y quedan "
+            "fijos para los meses nuevos. Los datos de EPU y Google Trends de 2026 se reconstruyeron desde su fuente."
         ),
         codigos_fuente=("iiep-incertidumbre",),
         etiquetas={
