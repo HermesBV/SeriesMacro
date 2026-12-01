@@ -135,11 +135,11 @@ GRUPOS = (
         descripcion=(
             "Nivel de restricción, de 0 a 100, que enfrenta una persona humana residente para comprar dólares para "
             "atesoramiento en el mercado oficial. Combina un puntaje de las reglas de acceso del BCRA (A: 0 sin "
-            "restricciones, 5 sin cupo estrecho pero con requisitos, 25 conformidad previa sobre USD 10.000, 90 cupo "
+            "restricciones generales, 5 sin cupo estrecho pero con requisitos, 25 conformidad previa sobre USD 10.000, 90 cupo "
             "de USD 200, 100 compra suspendida) con el recargo pagado al comprar (T: impuesto PAIS más percepciones, "
             "en % del tipo de cambio oficial): R = 100 − (100 − A)/(1 + T/100). Cada mes toma las reglas vigentes el "
             "último día. Más alto es más restrictivo. El puntaje es una calificación de los autores, no el porcentaje "
-            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen. La historia hasta agosto de 2026 es la del documento; septiembre a noviembre de 2026 son provisorios hasta que los confirme el repositorio de los autores."
+            "de hogares excluidos, y el recargo cuenta las percepciones aunque después se recuperen. La historia hasta agosto de 2026 es la del documento; desde septiembre de 2026 los valores son provisorios hasta que los confirme el repositorio de los autores."
         ),
         codigos_fuente=("iiep-restriccion",),
         etiquetas={
@@ -228,6 +228,16 @@ def tabla_eventos(hoja):
         if pd.api.types.is_numeric_dtype(tabla[columna]):
             tabla[columna] = [numero(v, 0) if pd.notna(v) else "" for v in tabla[columna]]
     return tabla.fillna("")
+
+
+def meses_con_cambio(tabla):
+    """Meses en que cambia alguna de las series (un vacío cuenta como valor): ahí cae el escalón."""
+    if tabla.empty:
+        return []
+    valores = tabla.astype(float).fillna(float("-inf"))
+    cambia = valores.ne(valores.shift()).any(axis=1)
+    cambia.iloc[0] = False
+    return list(valores.index[cambia])
 
 
 def tabla_valores(filas, hojas):
@@ -664,10 +674,10 @@ def _detalle(grupo, df_index):
             texto_unidad = "En millones de dólares estadounidenses" if unidad == "M USD" else unidad
             st.markdown(f"<div class='iiep-unidad-grafico'>{escape(texto_unidad)}</div>", unsafe_allow_html=True)
         eventos = tabla_eventos(hojas.get(grupo.hoja_eventos)) if grupo.extra == "eventos" else pd.DataFrame()
-        marcas = pd.to_datetime(eventos["Vigencia"], format="%d/%m/%Y").tolist() if not eventos.empty else []
+        marcas = meses_con_cambio(tabla) if not eventos.empty else []
         _grafico(recortar(tabla[elegidas], RANGOS[rango]), colores, grupo.decimales, grupo.escalonado, marcas)
         if marcas:
-            st.caption("Las líneas punteadas marcan cada cambio de regla o de impuesto (detalle en la tabla de eventos).")
+            st.caption("Las líneas punteadas marcan los meses en que cambia el puntaje de acceso o el recargo (las normas, en la tabla de eventos).")
     else:
         rango = list(RANGOS)[-1]
         st.info("Elegí al menos una serie para graficar.")

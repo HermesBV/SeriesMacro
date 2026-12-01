@@ -60,6 +60,12 @@ class IndicadoresIIEPTests(unittest.TestCase):
         self.assertEqual(ocultas["ID"].tolist(), ["incertidumbre-contribucion-vix-m"])
         self.assertEqual(view_iiep.separar_ocultas(self.grupos["reservas"], df)[1].shape[0], 0)
 
+    def test_las_marcas_caen_en_los_meses_que_cambia_la_serie(self):
+        fechas = pd.date_range("2012-05-01", periods=5, freq="MS")
+        tabla = pd.DataFrame({"R": [50, 50, 100, 100, 91.67], "T": [0, 0, None, None, 20]}, index=fechas)
+        self.assertEqual(view_iiep.meses_con_cambio(tabla), [fechas[2], fechas[4]])
+        self.assertEqual(view_iiep.meses_con_cambio(pd.DataFrame()), [])
+
     def test_tabla_de_eventos(self):
         hoja = pd.DataFrame({"fecha": pd.to_datetime(["2025-04-14", "2026-01-01"]),
                              "Norma BCRA": ["Comunicación A 8226", None], "Vacía": [None, None],
