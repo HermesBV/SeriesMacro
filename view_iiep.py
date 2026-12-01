@@ -402,7 +402,9 @@ def _estilos():
         .iiep-intro {{ color: #545454; font-size: 0.95rem; margin: 0.2rem 0 1.4rem 0; max-width: 60rem; }}
         .iiep-tarjeta {{ border-top: 4px solid var(--acento); padding-top: 0.9rem; }}
         .iiep-tarjeta-titulo {{ font-weight: 700; font-size: 1.2rem; line-height: 1.3; color: #000000; }}
-        @media (min-width: 641px) and (max-width: 1320px) {{ .iiep-tarjeta-titulo {{ min-height: 2.6em; }} }}
+        /* Con tres tarjetas por fila, alturas mínimas para que los botones de una fila queden alineados. */
+        @media (min-width: 641px) {{ .iiep-tarjeta-titulo {{ min-height: 2.6em; }} .iiep-tarjeta-resumen {{ min-height: 4.5em; }}
+            .iiep-tarjeta-meta {{ min-height: 2.6em; }} }}
         .iiep-tarjeta-autores {{ font-size: 0.8rem; color: #6b6b6b; margin-top: 0.25rem; }}
         .iiep-tarjeta-resumen {{ font-size: 0.9rem; color: #2b2b2b; margin-top: 0.7rem; line-height: 1.5; min-height: 3em; }}
         .iiep-tarjeta-meta {{ font-size: 0.78rem; color: #6b6b6b; margin: 0.5rem 0 0.9rem 0; }}
@@ -503,21 +505,29 @@ def _mosaico(df_index):
         "buscador de Series Macro con institución IIEP.</div>",
         unsafe_allow_html=True,
     )
-    columnas = st.columns(2, gap="medium")
-    for posicion, grupo in enumerate(GRUPOS):
-        filas = series_del_grupo(grupo, df_index)
-        with columnas[posicion % 2]:
-            with st.container(border=True):
-                st.markdown(
-                    f"<div class='iiep-tarjeta' style='--acento:{grupo.color}'>"
-                    f"<div class='iiep-tarjeta-titulo'>{titulo_html(grupo.titulo)}</div>"
-                    f"<div class='iiep-tarjeta-autores'>{escape(grupo.autores)}</div>"
-                    f"<div class='iiep-tarjeta-resumen'>{escape(grupo.resumen)}</div>"
-                    f"<div class='iiep-tarjeta-meta'>{escape(grupo.meta or periodo_y_frecuencia(filas))}</div></div>",
-                    unsafe_allow_html=True,
-                )
-                st.button("Abrir", key=f"iiep_abrir_{grupo.clave}", disabled=filas.empty,
-                          on_click=_abrir, args=(grupo.clave,), width="stretch")
+    # Tres tarjetas por fila en escritorio (Streamlit las apila de a una en el celular). Se arma por filas para
+    # que cada fila arranque alineada aunque una tarjeta tenga el resumen más largo.
+    por_fila = 3
+    for inicio in range(0, len(GRUPOS), por_fila):
+        columnas = st.columns(por_fila, gap="medium")
+        for posicion, grupo in enumerate(GRUPOS[inicio:inicio + por_fila]):
+            _tarjeta(columnas[posicion], grupo, df_index)
+
+
+def _tarjeta(columna, grupo, df_index):
+    filas = series_del_grupo(grupo, df_index)
+    with columna:
+        with st.container(border=True):
+            st.markdown(
+                f"<div class='iiep-tarjeta' style='--acento:{grupo.color}'>"
+                f"<div class='iiep-tarjeta-titulo'>{titulo_html(grupo.titulo)}</div>"
+                f"<div class='iiep-tarjeta-autores'>{escape(grupo.autores)}</div>"
+                f"<div class='iiep-tarjeta-resumen'>{escape(grupo.resumen)}</div>"
+                f"<div class='iiep-tarjeta-meta'>{escape(grupo.meta or periodo_y_frecuencia(filas))}</div></div>",
+                unsafe_allow_html=True,
+            )
+            st.button("Abrir", key=f"iiep_abrir_{grupo.clave}", disabled=filas.empty,
+                      on_click=_abrir, args=(grupo.clave,), width="stretch")
 
 
 def _kpis(resumen, filas, colores, notas=None, decimales=1):
