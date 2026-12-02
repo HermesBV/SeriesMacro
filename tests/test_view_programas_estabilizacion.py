@@ -5,6 +5,7 @@ semilla_IIEP_programas_estabilizacion.py y scraper_BM_inflacion_anual.py).
 """
 import io
 import unittest
+from unittest import mock
 
 import pandas as pd
 
@@ -70,9 +71,9 @@ class DatosTests(unittest.TestCase):
         texto = ic.tooltip_programa(austral, self.inflacion)
         self.assertIn("<b>Plan Austral</b>", texto)
         self.assertIn("junio de 1985", texto)
-        self.assertIn("Inflación de 1984 (promedio anual): 626,7 %", texto)
+        self.assertIn("Inflación de 1984 (promedio anual): 626,7\u00a0%", texto)
         nicaragua = ic.tooltip_programa(self.programas.iloc[4], self.inflacion)
-        self.assertIn("13.109,5 %<br>", nicaragua)
+        self.assertIn("13.109,5\u00a0%<br>", nicaragua)
         self.assertIn("Nicaragua 1986–1994: CEPAL", nicaragua)
         self.assertIn("◉ Estabilización transitoria", texto)
         self.assertIn("Programa sin nombre", ic.tooltip_programa(self.programas.iloc[4], self.inflacion))
@@ -100,12 +101,12 @@ class DatosTests(unittest.TestCase):
     def test_tabla_filtrada(self):
         filtrados = ic.filtrar(self.programas, "Nicaragua", "Todos")
         html = ic.tabla_html(filtrados, self.inflacion, marcado=36)
-        self.assertIn("13.109,5 %</td>", html)
+        self.assertIn("13.109,5\u00a0%</td>", html)
         self.assertIn("No es la medida del paper", html)
         self.assertIn(ic.COLUMNA_ANTERIOR, html)
         self.assertIn("Nicaragua 1986–1994: CEPAL (IPC de Managua, promedio anual). 1981–1985 sin dato", html)
         self.assertIn("la asignación del resultado y el ancla a cada mes es de Series Macro", html)
-        self.assertIn("<div class='ic-sub'>Ancla: tipo de cambio · Inflación de 1987: 13.109,5 %</div>", html)
+        self.assertIn("<div class='ic-sub'>Ancla: tipo de cambio · Inflación de 1987: 13.109,5\u00a0%</div>", html)
         self.assertEqual(html.count("<tr class='ic-marcada'>"), 1)
         self.assertIn("sin nombre", html)
         self.assertIn("02/1988", html)
@@ -164,9 +165,25 @@ class DatosTests(unittest.TestCase):
         grupo = view_iiep.GRUPOS_POR_CLAVE["programas-estabilizacion"]
         self.assertEqual(grupo.titulo, "Programas de Estabilización")
         self.assertEqual(grupo.color, ic.ACENTO)
-        self.assertEqual(grupo.meta, "46 programas en 13 países · 1970–2020")
+        self.assertEqual(grupo.meta, "46 programas en 13 países · 1970\u2060–\u20602020")
         self.assertEqual(ic.HALLAZGOS[1][0], "El tipo de cambio hace de ancla.")
         self.assertEqual(ic.PERIODO_PAPER, "1970–2020")
+
+    def test_subtitulo_con_los_dos_filtros(self):
+        self.assertEqual(ic.texto_filtro("Argentina", "Fracaso", 7, 46), "Argentina · fracaso · 7 programas")
+        self.assertEqual(ic.texto_filtro(ic.TODOS, "Duradera", 13, 46), "todos los países · duradera · 13 programas")
+        self.assertEqual(ic.texto_filtro("Chile", "Todos", 1, 46), "Chile · 1 programa")
+        self.assertEqual(ic.texto_filtro(ic.TODOS, "Todos", 46, 46), "todos los países")
+
+    def test_mpra_en_la_linea_del_articulo(self):
+        with mock.patch.object(ic.st, "markdown") as markdown:
+            ic._definiciones()
+        html = markdown.call_args.args[0]
+        fuentes = html.split("<dt>Fuentes</dt>")[1]
+        articulo, _, inflacion = fuentes.split("<br>")
+        self.assertIn(ic.MPRA, articulo)
+        self.assertIn(ic.DOI, articulo)
+        self.assertNotIn(ic.MPRA, inflacion)
 
     def test_lupa_sin_marcas_de_afuera_y_sin_dato_rayado(self):
         orden = ic.orden_paises(self.programas, "Estabilización duradera")

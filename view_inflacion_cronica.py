@@ -33,10 +33,11 @@ DOCUMENTO = "https://drive.google.com/file/d/1vAyQdLk_ZBbBYNfLChCzK1EBDt7e-kGt/v
 RESUMEN = "Cuándo empezaron los brotes de inflación alta en el mundo, cuáles se volvieron crónicos y cuáles siguen abiertos."
 DESCRIPCION = (
     "Catálogo de los brotes de inflación alta de 105 países entre 1961 y 2022. Un brote es el mes en que un país que "
-    "venía con inflación baja llega al 20 % de inflación interanual; según cuánto dura, es crónico (más de dos años) o "
+    "venía con inflación baja llega al 20\u00a0% de inflación interanual; según cuánto dura, es crónico (más de dos años) o "
     "no crónico. El catálogo dice también qué brotes seguían abiertos a fines de 2025."
 )
-META = "286 brotes de inflación alta en 105 países · 1961–2022"
+# El rango de años no se parte en el mosaico: U+2060 (unión de palabras) a los dos lados de la raya.
+META = "286 brotes de inflación alta en 105 países · 1961\u2060–\u20602022"
 
 CRONICO = "#b4472b"
 NO_CRONICO = "#ec9f74"
@@ -47,29 +48,31 @@ TODOS_PAISES = "Todos los países"
 CLASIFICACIONES = ("Todos", "Crónico", "No crónico", "Sin clasificar")
 HALLAZGOS = (
     ("Volverse crónico deja una pérdida permanente.", " Los brotes que se vuelven crónicos dejan una pérdida "
-     "permanente de producto de entre 6 % y 8 % frente a países comparables (control sintético)."),
+     "permanente de producto de entre 6\u00a0% y 8\u00a0% frente a países comparables (control sintético)."),
     ("Lo que decide es la reacción de la política.", " Que un brote se vuelva crónico no está predeterminado por las "
      "condiciones iniciales sino que depende de la reacción de la política: una respuesta temprana y decidida (consolidación fiscal, depreciación nominal contenida, política "
      "monetaria contractiva) reduce mucho la probabilidad de que se vuelva crónico."),
 )
 CRITERIO = (
-    "Un brote es el mes en que un país que venía con al menos 18 meses seguidos de inflación interanual menor al 20 % "
-    "llega al 20 %."
+    "Un brote es el mes en que un país que venía con al menos 18 meses seguidos de inflación interanual menor al 20\u00a0% "
+    "llega al 20\u00a0%."
 )
 DEFINICIONES = (
     ("Brote de inflación alta", CRITERIO),
     ("Crónico, no crónico y sin clasificar", "Crónico: el brote duró más de dos años (101 brotes). No crónico: el brote "
-     "duró menos de dos años (el último mes que puede estar por encima del 20 % es el 23 después del inicio) y después la "
-     "inflación quedó al menos 18 meses seguidos por debajo del 20 % (181 brotes; duración media y mediana de 10 meses). "
+     "duró menos de dos años (el último mes que puede estar por encima del 20\u00a0% es el 23 después del inicio) y después la "
+     "inflación quedó al menos 18 meses seguidos por debajo del 20\u00a0% (181 brotes; duración media y mediana de 10 meses). "
      "Sin clasificar (4): Pakistán 2022, en curso y demasiado reciente; Libia 1978, Togo 1994 y Siria 2019, por falta de "
      "datos después del brote."),
     ("En curso", "Brotes que seguían abiertos a fines de 2025: 17 crónicos (Angola 2020, Argentina 2007, Burundi 2022, "
      "Egipto 2022, Etiopía 2019, Ghana 2022, Haití 2019, Irán 2018, Laos 2022, Líbano 2020, Malaui 2022, Nigeria 2022, "
      "Sierra Leona 2022, Sudán 2016, Turquía 2021, Venezuela 2007 y Zimbabue 2018) y Pakistán 2022, sin clasificar."),
     ("Qué brotes se cuentan", "Un brote se cuenta sólo cuando el país viene de inflación baja: los que ya tenían "
-     "inflación alta no suman brotes nuevos mientras no bajen del 20 % por 18 meses. No se cuentan los episodios que ya "
-     "estaban en curso cuando empiezan los datos (países que empiezan a publicar con inflación alta, y Argentina, Brasil, "
-     "Chile y Uruguay, con inflación alta desde antes de 1960). Se aceptan huecos si hay al menos 12 de los 18 valores "
+     "inflación alta no suman brotes nuevos mientras no bajen del 20\u00a0% por 18 meses. No se cuentan los episodios que ya "
+     "estaban en curso cuando empiezan los datos de un país que empieza a publicar con inflación alta. En Argentina, "
+     "Brasil, Chile y Uruguay, con inflación alta desde antes de 1960, no cuentan los episodios que ya estaban en curso "
+     "en 1960; sí los brotes posteriores, cuando volvieron a tener inflación baja (Argentina 1962, Chile 1962, Uruguay "
+     "1963…). Se aceptan huecos si hay al menos 12 de los 18 valores "
      "previos."),
     ("Datos", "Variación interanual del IPC de las Estadísticas Financieras Internacionales del FMI, de Ha, Kose y "
      "Ohnsorge (2023) y de fuentes nacionales, desde 1960. Se buscan brotes hasta fines de 2023 y se usan datos hasta "
@@ -175,6 +178,7 @@ def _estilos():
                                                                left: 0; background: #FFFFFF; z-index: 1; }}
         .ic-grilla th:first-child {{ background: #F7F7F7; z-index: 2; }}
         .ic-grilla td.ic-celda {{ min-width: 3.2rem; line-height: 0; }}
+        .ic-grilla th {{ white-space: nowrap; }}
         .ic-g {{ display: inline-block; position: relative; width: 9px; height: 9px; margin: 1px 2px 1px 0;
                  border: 1.5px solid {CRONICO}; cursor: pointer; outline: none; vertical-align: middle; }}
         .ic-g.cr {{ background: {CRONICO}; }}
@@ -209,6 +213,15 @@ def _estilos():
         }}
         @media (max-width: 640px) {{
             .ic-tabla .ic-region {{ display: none; }}
+            .ic-tabla .ic-largo {{ display: none; }}
+            .ic-grilla td:first-child, .ic-grilla th:first-child {{ max-width: 7rem; white-space: normal;
+                                                                   padding-right: 0.4rem; }}
+            .ic-grilla th, .ic-grilla td {{ padding-left: 0.3rem; padding-right: 0.3rem; }}
+            .ic-grilla td.ic-celda {{ min-width: 30px; }}
+            .ic-grilla .ic-dec {{ display: block; }}
+            .ic-tabla {{ font-size: 0.8rem; }}
+            .ic-tabla th, .ic-tabla td {{ padding-left: 0.3rem; padding-right: 0.3rem; }}
+            .ic-tabla th {{ white-space: nowrap; }}
             .st-key-ic_brotes_clase [data-testid="stButtonGroup"] > div {{ flex-wrap: wrap; row-gap: 0.3rem; }}
             .st-key-ic_brotes_clase [data-testid="stButtonGroup"] button {{ padding-left: 0.55rem; padding-right: 0.55rem; }}
         }}
@@ -237,8 +250,8 @@ def _tarjetas(c):
     tarjetas = (
         ("Brotes de inflación alta", c["brotes"],
          f"en {c['paises']} países, {c['desde']}–{c['hasta']}; {c['sin_clasificar']} sin clasificar", "#545454"),
-        ("Se volvieron crónicos", c["cronicos"], f"{pct(c['cronicos'])} % · duraron más de dos años", CRONICO),
-        ("No crónicos", c["no_cronicos"], f"{pct(c['no_cronicos'])} % · duraron menos de dos años",
+        ("Se volvieron crónicos", c["cronicos"], f"{pct(c['cronicos'])}\u00a0% · duraron más de dos años", CRONICO),
+        ("No crónicos", c["no_cronicos"], f"{pct(c['no_cronicos'])}\u00a0% · duraron menos de dos años",
          NO_CRONICO),
         ("Crónicos en curso", c["cronicos_en_curso"], "seguían abiertos a fines de 2025", "#000000"),
     )
@@ -248,6 +261,18 @@ def _tarjetas(c):
         for nombre, valor, pie, color in tarjetas
     )
     st.markdown(f"<div class='iiep-kpis ic-kpis'>{html}</div>", unsafe_allow_html=True)
+
+
+PLURAL_CLASE = {"Crónico": "Crónicos", "No crónico": "No crónicos", "Sin clasificar": "Sin clasificar"}
+
+
+def texto_filtro(region, pais, clasificacion, n):
+    """Subtítulo de la tabla: qué se filtró y cuántos quedan («América Latina · Crónicos · 30 brotes»).
+    El país, si hay, reemplaza a la región."""
+    partes = [pais] if pais != TODOS_PAISES else [region] if region != TODAS_REGIONES else []
+    if clasificacion != "Todos":
+        partes.append(PLURAL_CLASE[clasificacion])
+    return " · ".join([*partes, f"{n} brote{'' if n == 1 else 's'}"])
 
 
 def figura_decadas(tabla):
@@ -262,14 +287,16 @@ def figura_decadas(tabla):
                              textposition="top center", hoverinfo="skip", showlegend=False,
                              textfont=dict(size=12, color="#000000")))
     fig.update_layout(
-        barmode="stack", bargap=0.35, height=300, margin=dict(l=0, r=0, t=36, b=10), separators=",.",
+        barmode="stack", bargap=0.35, height=300, margin=dict(l=0, r=14, t=36, b=10), separators=",.",
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", hovermode="closest",
         font=dict(family="Poppins, sans-serif", color="#000000", size=12),
         legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="left", x=0, font=dict(size=12),
                     traceorder="normal"),
         hoverlabel=dict(bgcolor="#FFFFFF", font=dict(color="#000000")),
     )
-    fig.update_xaxes(fixedrange=True, showgrid=False)
+    # Décadas horizontales en dos renglones («1960» y «–69»): entran en el celular sin girar ni pisarse.
+    fig.update_xaxes(fixedrange=True, showgrid=False, tickangle=0, tickfont=dict(size=10),
+                     tickvals=list(tabla["etiqueta"]), ticktext=[e.replace("–", "<br>–") for e in tabla["etiqueta"]])
     fig.update_yaxes(fixedrange=True, showgrid=True, gridcolor="#EFEFEF", range=[0, tabla["total"].max() * 1.18])
     return fig
 
@@ -278,7 +305,8 @@ def grilla_html(brotes):
     """Una fila por país (alfabético) y una columna por década; un cuadrito por brote, con su fecha al tocar."""
     decadas = sorted((brotes["anio"] // 10 * 10).unique())
     ultimo = int(brotes["anio"].max())
-    cabecera = "".join(f"<th>{d}–{str(min(d + 9, ultimo))[-2:]}</th>" for d in decadas)
+    # En el celular, «–69» va en un segundo renglón: la columna queda del ancho de «1960».
+    cabecera = "".join(f"<th>{d}<span class='ic-dec'>–{str(min(d + 9, ultimo))[-2:]}</span></th>" for d in decadas)
     filas = []
     for pais, grupo in sorted(brotes.groupby("pais"), key=lambda par: par[0]):
         celdas = []
@@ -308,7 +336,7 @@ def tabla_html(brotes):
             f"<td class='ic-clase'><i class='ic-g {css}'></i> {texto}</td><td>{'Sí' if b['en_curso'] else ''}</td></tr>"
         )
     return ("<div class='ic-tabla-marco'><table class='ic-tabla'><thead><tr><th>Mes</th><th>País</th>"
-            "<th class='ic-region'>Región</th><th>Clasificación</th><th>En curso a fines de 2025</th></tr></thead><tbody>"
+            "<th class='ic-region'>Región</th><th>Clasificación</th><th>En curso<span class='ic-largo'> a fines de 2025</span></th></tr></thead><tbody>"
             + "".join(filas) + "</tbody></table></div>")
 
 
@@ -413,7 +441,7 @@ def mostrar(grupo, df_index):
     pais = st.session_state.get("ic_brotes_pais", TODOS_PAISES)
     clasificacion = st.session_state.get("ic_brotes_clase") or "Todos"
     filtrados = filtrar(brotes, region, pais, clasificacion)
-    detalle = "todos" if len(filtrados) == len(brotes) else f"{len(filtrados)} brote{'' if len(filtrados) == 1 else 's'}"
+    detalle = "todos" if len(filtrados) == len(brotes) else texto_filtro(region, pais, clasificacion, len(filtrados))
     st.markdown(f"<div class='iiep-seccion ic-encabezado-tabla'><span>Los {c['brotes']} brotes</span>"
                 f"<small>{escape(detalle)}</small></div>", unsafe_allow_html=True)
     filtros = st.columns([1.3, 1.3, 2.2], gap="small")

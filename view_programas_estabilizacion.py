@@ -40,20 +40,22 @@ RESUMEN = "46 intentos de frenar la inflación en 13 países de América Latina,
 DESCRIPCION = (
     "Los 46 programas con que 13 países de América Latina intentaron frenar la inflación crónica entre 1970 y 2020, "
     "clasificados según si lograron bajarla de forma duradera, transitoria o si fracasaron, con la inflación anual de "
-    "cada país de fondo. Para el paper, un país tiene inflación crónica si su inflación interanual promedió más de 20 % "
+    "cada país de fondo. Para el paper, un país tiene inflación crónica si su inflación interanual promedió más de 20\u00a0% "
     "en los dos años previos."
 )
-META = "46 programas en 13 países · 1970–2020"
+# El rango de años no se parte en el mosaico: U+2060 (unión de palabras) a los dos lados de la raya.
+META = "46 programas en 13 países · 1970\u2060–\u20602020"
 
 # Colores (propuesta de diseño, validados con dataviz): forma y relleno dicen el resultado.
 COLORES = {"duradera": "#049c82", "transitoria": "#3774AC", "fracaso": "#2b2b2b"}
 SIN_DATO = "#b9bec0"   # trazo del rayado de los años sin dato
 RIEL = "#eef0f0"
 GRILLA = "#e6e8e8"
-# Inflación anual: menos de 20 %, 20–50, 50–100, 100–1.000, más de 1.000 %.
+# Inflación anual: menos de 20\u00a0%, 20–50, 50–100, 100–1.000, más de 1.000\u00a0%.
 CORTES = (20, 50, 100, 1000)
-CLASES = ((RIEL, "menos de 20 %"), ("#ec9f74", "20 a 50 %"), ("#d96f43", "50 a 100 %"), ("#b4472b", "100 a 1.000 %"),
-          ("#70251a", "más de 1.000 %"))
+CLASES = ((RIEL, "menos de 20\u00a0%"), ("#ec9f74", "20 a 50\u00a0%"), ("#d96f43", "50 a 100\u00a0%"),
+          ("#b4472b", "100 a 1.000\u00a0%"),
+          ("#70251a", "más de 1.000\u00a0%"))
 RESULTADOS = {"Duradera": "duradera", "Transitoria": "transitoria", "Fracaso": "fracaso"}
 NOMBRE_RESULTADO = {"duradera": "Estabilización duradera", "transitoria": "Estabilización transitoria",
                     "fracaso": "Fracaso"}
@@ -137,7 +139,7 @@ def preparar_inflacion(hoja, paises):
 
 
 def clase(valor):
-    """0 (menos de 20 %) a 4 (más de 1.000 %); None sin dato."""
+    """0 (menos de 20\u00a0%) a 4 (más de 1.000\u00a0%); None sin dato."""
     if valor is None or pd.isna(valor):
         return None
     return sum(valor >= corte for corte in CORTES)
@@ -204,10 +206,20 @@ def nota_inflacion(iso3, anio):
     return ""
 
 
+def texto_filtro(pais, resultado, n, total):
+    """Subtítulo de la tabla: qué se filtró y cuántos quedan («Argentina · fracaso · 7 programas»)."""
+    if n == total:
+        return "todos los países"
+    partes = [pais if pais != TODOS else "todos los países"]
+    if resultado != "Todos":
+        partes.append(resultado.lower())
+    return " · ".join([*partes, f"{n} programa{'' if n == 1 else 's'}"])
+
+
 def texto_inflacion(iso3, anio, valor):
     if valor is None:
         return "s/d"
-    return f"{numero(valor)} %"
+    return f"{numero(valor)}\u00a0%"
 
 
 def tooltip_programa(programa, inflacion):
@@ -343,7 +355,7 @@ def _tarjetas(c):
     sin = (" · uno por país, salvo " + " y ".join(c["sin_duradera"])) if c["sin_duradera"] else ""
     tarjetas = (
         ("Programas de estabilización", c["programas"], f"en {c['paises']} países, {PERIODO_PAPER}", "#545454"),
-        ("Lograron una baja duradera", c["duradera"], f"{porcentaje} %{sin}", COLORES["duradera"]),
+        ("Lograron una baja duradera", c["duradera"], f"{porcentaje}\u00a0%{sin}", COLORES["duradera"]),
         ("Fracasaron", c["fracaso"], "no lograron una baja significativa a los 18 meses, o el programa fue reemplazado",
          COLORES["fracaso"]),
         ("Bajaron la inflación por un tiempo", c["transitoria"],
@@ -616,13 +628,13 @@ DEFINICIONES = (
      "No incluye las desinflaciones sin un programa integral anunciado, como las de Chile, Colombia y Paraguay en los "
      "años noventa."),
     ("Inflación crónica (en el paper)", "Un país tiene inflación crónica si su inflación interanual promedió más de "
-     "20 % en los dos años previos al programa. Sólo cuentan los programas lanzados en esa situación."),
+     "20\u00a0% en los dos años previos al programa. Sólo cuentan los programas lanzados en esa situación."),
     ("Fracaso", "A los 18 meses la inflación no bajó al menos un tercio respecto del mes previo al programa, la "
-     "anualizada de los meses 14 a 18 seguía arriba de 100 % o el programa fue reemplazado."),
+     "anualizada de los meses 14 a 18 seguía arriba de 100\u00a0% o el programa fue reemplazado."),
     ("Estabilización transitoria", "Pasó la prueba de los 18 meses pero no sostuvo la baja cinco años."),
     ("Estabilización duradera", "Pasó la prueba de los 18 meses y, cinco años después, no fue reemplazado y la "
-     "inflación promedio del quinto año estaba por debajo de 20 % (o al menos un tercio más baja que a los 18 meses y "
-     "debajo de 20 % dentro de los tres años siguientes, como en Uruguay 1990)."),
+     "inflación promedio del quinto año estaba por debajo de 20\u00a0% (o al menos un tercio más baja que a los 18 meses y "
+     "debajo de 20\u00a0% dentro de los tres años siguientes, como en Uruguay 1990)."),
     ("Ancla", "Cambiaria: el programa fijó o pautó el tipo de cambio (29 programas). Otra: agregados monetarios o manejo "
      "de la oferta de dinero, inmovilización de activos, metas de inflación (tasa) o ajuste fiscal sin ancla nominal "
      "explícita (17; nota 10 del paper)."),
@@ -654,9 +666,9 @@ def _con_enlace(cita):
 def _definiciones():
     enlace = lambda texto, url: f"<a href='{url}' target='_blank' rel='noopener noreferrer'>{escape(texto)}</a>"
     items = "".join(f"<dt>{escape(concepto)}</dt><dd>{escape(texto)}</dd>" for concepto, texto in DEFINICIONES)
-    items += (f"<dt>Fuentes</dt><dd>{_con_enlace(CITA)}<br>{escape(FUENTES_PROGRAMAS)}<br>"
-              f"Inflación anual: {enlace('base de inflación del Banco Mundial ↗', HKO)} · "
-              f"{enlace('versión de trabajo abierta (MPRA) ↗', MPRA)}</dd>")
+    items += (f"<dt>Fuentes</dt><dd>{_con_enlace(CITA)} · {enlace('versión de trabajo abierta (MPRA) ↗', MPRA)}<br>"
+              f"{escape(FUENTES_PROGRAMAS)}<br>"
+              f"Inflación anual: {enlace('base de inflación del Banco Mundial ↗', HKO)}</dd>")
     st.markdown(f"<div class='ic-definiciones'><dl class='iiep-definiciones'>{items}</dl></div>", unsafe_allow_html=True)
 
 
@@ -735,13 +747,14 @@ def mostrar(grupo, df_index):
         "<div class='ic-deslizar'>Deslizá el gráfico hacia los costados para ver todos los años.</div>"
         "<div class='iiep-nota'>Tocá o pasá el cursor por una marca para ver el programa; un clic o un toque en una "
         "marca filtra la tabla. La franja de cada país muestra su inflación anual: los tramos oscuros son los años de "
-        f"inflación alta. Fuente: Palazzo, Rapetti y Waldman (2025), tablas 1 y 2{fuente_inflacion}</div>",
+        f"inflación alta. Con el período completo algunas marcas se superponen: la lupa 1980–1995 las separa. "
+        f"Fuente: Palazzo, Rapetti y Waldman (2025), tablas 1 y 2{fuente_inflacion}</div>",
         unsafe_allow_html=True,
     )
 
     filtrados = filtrar(programas.assign(_orden=programas["iso3"].map({i: p for p, i in enumerate(orden)})),
                         pais, resultado).sort_values(["_orden", "x"])
-    detalle = "todos los países" if pais == TODOS else f"{pais} · {len(filtrar(programas, pais, 'Todos'))} programas"
+    detalle = texto_filtro(pais, resultado, len(filtrados), c["programas"])
     st.markdown(f"<div class='iiep-seccion ic-encabezado-tabla'><span>Los {c['programas']} programas</span>"
                 f"<small>{escape(detalle)}</small></div>", unsafe_allow_html=True)
     filtros = st.columns([1.2, 2, 1.4], gap="small")
@@ -753,7 +766,7 @@ def mostrar(grupo, df_index):
     st.markdown(tabla_html(filtrados, inflacion, marcado), unsafe_allow_html=True)
 
     with st.container(key="iiep_descargas"):
-        botones = st.columns([1.1, 1.2, 1, 1.7], gap="small")
+        botones = st.columns([0.9, 1, 1.75, 1.3], gap="small")
         with botones[0]:
             st.download_button(
                 "Datos (Excel)", data=_excel(programas, tuple(sorted(inflacion.items())),
@@ -766,7 +779,9 @@ def mostrar(grupo, df_index):
                                file_name="IIEP_programas_estabilizacion.csv", mime="text/csv", width="stretch",
                                key="ic_csv_programas")
         with botones[2]:
-            st.link_button("Artículo ↗", DOI, width="stretch")
+            st.link_button("Artículo (Oxford Development Studies) ↗", DOI, width="stretch")
+        with botones[3]:
+            st.link_button("Versión de trabajo (MPRA) ↗", MPRA, width="stretch")
 
     with st.expander("Definiciones y fuentes"):
         _definiciones()

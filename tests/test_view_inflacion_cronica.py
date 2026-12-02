@@ -60,8 +60,8 @@ class BrotesTests(unittest.TestCase):
 
     def test_grilla_y_tabla(self):
         grilla = ic.grilla_html(self.brotes)
-        self.assertIn("<th>1960–69</th>", grilla)
-        self.assertIn("<th>2020–22</th>", grilla)
+        self.assertIn("<th>1960<span class='ic-dec'>–69</span></th>", grilla)
+        self.assertIn("<th>2020<span class='ic-dec'>–22</span></th>", grilla)
         self.assertIn("data-t='Togo: 02/1994 (sin clasificar)'", grilla)
         self.assertIn("data-t='Argentina: 08/2007 (crónico, en curso)'", grilla)
         self.assertEqual(grilla.count("ic-g cr ec"), 1)
@@ -103,6 +103,31 @@ class BrotesTests(unittest.TestCase):
             self.assertNotIn(marca, texto, marca)
 
 
+class TextosTests(unittest.TestCase):
+    def test_subtitulo_dice_que_se_filtro(self):
+        self.assertEqual(ic.texto_filtro("América Latina", ic.TODOS_PAISES, "Crónico", 30),
+                         "América Latina · Crónicos · 30 brotes")
+        self.assertEqual(ic.texto_filtro("América Latina", "Argentina", "Crónico", 3), "Argentina · Crónicos · 3 brotes")
+        self.assertEqual(ic.texto_filtro(ic.TODAS_REGIONES, ic.TODOS_PAISES, "Sin clasificar", 1),
+                         "Sin clasificar · 1 brote")
+        self.assertEqual(ic.texto_filtro("Asia", ic.TODOS_PAISES, "Todos", 20), "Asia · 20 brotes")
+
+    def test_encabezado_corto_en_celular(self):
+        brotes = ic.preparar_brotes(hoja_brotes())
+        self.assertIn("<th>En curso<span class='ic-largo'> a fines de 2025</span></th>", ic.tabla_html(brotes))
+
+    def test_brotes_posteriores_de_los_cuatro(self):
+        texto = dict(ic.DEFINICIONES)["Qué brotes se cuentan"]
+        self.assertIn("no cuentan los episodios que ya estaban en curso en 1960; sí los brotes posteriores, cuando "
+                      "volvieron a tener inflación baja (Argentina 1962, Chile 1962, Uruguay 1963…).", texto)
+
+    def test_decadas_horizontales(self):
+        fig = ic.figura_decadas(ic.por_decada(ic.preparar_brotes(hoja_brotes())))
+        self.assertEqual(fig.layout.xaxis.tickangle, 0)
+        self.assertIn("1960<br>–69", fig.layout.xaxis.ticktext)
+        self.assertGreater(fig.layout.margin.r, 0)
+
+
 class GrupoTests(unittest.TestCase):
     def test_grupo_con_autor_cita_y_documento(self):
         grupo = view_iiep.GRUPOS_POR_CLAVE["inflacion-cronica"]
@@ -112,7 +137,7 @@ class GrupoTests(unittest.TestCase):
         self.assertEqual(grupo.documento, ic.DOCUMENTO)
         self.assertEqual(grupo.pagina, "inflacion-cronica")
         self.assertEqual(grupo.codigos_fuente, ("iiep-inflacion-cronica",))
-        self.assertEqual(grupo.meta, "286 brotes de inflación alta en 105 países · 1961–2022")
+        self.assertEqual(grupo.meta, "286 brotes de inflación alta en 105 países · 1961\u2060–\u20602022")
         self.assertNotEqual(grupo.color, view_iiep.GRUPOS_POR_CLAVE["restriccion"].color)
 
 

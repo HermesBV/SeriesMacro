@@ -58,6 +58,11 @@ class FlujoInflacionCronicaTests(unittest.TestCase):
         self.assertFalse(prueba.exception)
         self.assertIn("Convertibilidad", textos(prueba))
         self.assertNotIn("Plan Austral", textos(prueba).split("Los 46 programas")[1])
+        self.assertRegex(textos(prueba), r"Argentina · duradera · \d+ programas?")
+        botones = [b.proto.label for b in prueba.get("link_button")]
+        self.assertIn("Artículo (Oxford Development Studies) ↗", botones)
+        self.assertIn("Versión de trabajo (MPRA) ↗", botones)
+        self.assertIn("la lupa 1980–1995 las separa", textos(prueba))
 
         next(b for b in prueba.button if b.key == "iiep_volver").click().run()
         self.assertNotIn("grupo", prueba.query_params)
@@ -80,10 +85,10 @@ class FlujoInflacionCronicaTests(unittest.TestCase):
         next(s for s in prueba.selectbox if s.key == "ic_brotes_region").set_value("América Latina y el Caribe").run()
         next(b for b in prueba.button_group if b.key == "ic_brotes_clase").set_value("Crónico").run()
         self.assertFalse(prueba.exception)
-        self.assertIn("30 brotes", textos(prueba))
+        self.assertIn("América Latina y el Caribe · Crónicos · 30 brotes", textos(prueba))
         next(s for s in prueba.selectbox if s.key == "ic_brotes_pais").set_value("Argentina").run()
         self.assertFalse(prueba.exception)
-        self.assertIn("3 brotes", textos(prueba))
+        self.assertIn("Argentina · Crónicos · 3 brotes", textos(prueba))
 
 
 if __name__ == "__main__":
