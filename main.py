@@ -25,7 +25,7 @@ if os.path.exists(utils.LOGO_PATH):
 
 st.set_page_config(layout="wide", page_title="Series Macro IIEP", page_icon=page_icon)
 
-VIEWS = ('macro', 'iiep', 'other', 'map')
+VIEWS = ('macro', 'iiep', 'map')
 
 
 def _soltar_foco_al_clickear():
@@ -52,6 +52,10 @@ def main():
     if 'view' not in st.session_state:
         # Enlace directo: ?vista=iiep&grupo=reservas abre esa vista al cargar.
         requested = st.query_params.get('vista')
+        if requested == 'other':
+            # «Daniel Heymann» era una vista aparte: ahora es una tarjeta de Indicadores IIEP.
+            requested = 'iiep'
+            st.query_params['grupo'] = 'heymann'
         st.session_state['view'] = requested if requested in VIEWS else 'macro'
     if 'selected_ids' not in st.session_state: st.session_state['selected_ids'] = set()
     for key in ['axes_config', 'visibility_map', 'color_map', 'chart_type_map']:
@@ -261,8 +265,6 @@ def main():
     ).any()
     if has_heymann_data:
         view_heymann.preload_chart()
-    if st.session_state['view'] == 'other' and not has_heymann_data:
-        st.session_state['view'] = 'macro'
     # La URL refleja lo que se ve: sin vistas inválidas ni grupos fuera de Indicadores IIEP.
     if st.session_state['view'] == 'macro':
         st.query_params.pop('vista', None)
@@ -274,15 +276,14 @@ def main():
     current_view = st.session_state['view']
     title_text = {
         'macro': "Series Macro IIEP",
-        'other': "🐫",
         'map': "Mapa de Datos",
         'iiep': "Indicadores IIEP",
     }.get(current_view, "Series Macro IIEP")
     nav_labels = {
         'macro': "Series Macro", 'iiep': "Indicadores IIEP",
-        'other': "Daniel Heymann", 'map': "Mapa de Datos",
+        'map': "Mapa de Datos",
     }
-    nav_targets = [target for target in nav_labels if target != 'other' or has_heymann_data]
+    nav_targets = list(nav_labels)
 
     # La vista actual queda marcada (contorno verde) en lugar de desaparecer de la barra.
     st.markdown(f"""<style>
@@ -325,9 +326,7 @@ def main():
                             st.query_params['vista'] = target
                         st.rerun()
 
-    if st.session_state['view'] == 'other':
-        view_heymann.show(utils.load_heymann_data())
-    elif st.session_state['view'] == 'map':
+    if st.session_state['view'] == 'map':
         view_mapa_datos.show(df_index)
     elif st.session_state['view'] == 'iiep':
         view_iiep.show(df_index)

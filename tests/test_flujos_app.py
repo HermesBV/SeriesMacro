@@ -97,6 +97,15 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         self.assertFalse(prueba.exception)
         self.assertTrue(any("al menos una jurisdicción" in info.value for info in prueba.info))
 
+    def test_heymann_es_una_tarjeta_y_el_enlace_viejo_lleva_ahi(self):
+        prueba = app(vista="other")
+        self.assertFalse(prueba.exception)
+        self.assertEqual(prueba.query_params.get("vista"), "iiep")
+        self.assertEqual(prueba.query_params.get("grupo"), "heymann")
+        textos = " ".join(m.value for m in prueba.markdown)
+        self.assertIn("Daniel Heymann", textos)
+        self.assertFalse(any(b.key == "nav_other" for b in prueba.button))
+
     def test_parametros_invalidos_no_rompen_ni_quedan_en_la_url(self):
         prueba = app(vista="iiep", grupo="zzz")
         self.assertFalse(prueba.exception)

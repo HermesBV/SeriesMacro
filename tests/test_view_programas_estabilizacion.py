@@ -199,7 +199,7 @@ class DatosTests(unittest.TestCase):
 class GrupoTests(unittest.TestCase):
     def test_los_dos_grupos_van_antes_de_provincial_e_itcrb(self):
         claves = [g.clave for g in view_iiep.GRUPOS]
-        self.assertEqual(claves[-2:], ["provincial", "itcrb"])
+        self.assertEqual(claves[-3:], ["provincial", "itcrb", "heymann"])
         self.assertLess(claves.index("inflacion-cronica"), claves.index("programas-estabilizacion"))
         self.assertLess(claves.index("programas-estabilizacion"), claves.index("provincial"))
 
@@ -215,7 +215,7 @@ class GrupoTests(unittest.TestCase):
 
     def test_los_demas_grupos_no_usan_meta(self):
         for grupo in view_iiep.GRUPOS:
-            if grupo.clave not in ("inflacion-cronica", "programas-estabilizacion"):
+            if grupo.clave not in ("inflacion-cronica", "programas-estabilizacion", "heymann"):
                 self.assertEqual(grupo.meta, "")
 
 

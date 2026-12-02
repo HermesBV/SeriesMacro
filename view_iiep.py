@@ -241,13 +241,31 @@ GRUPOS = (
         descripcion=(
             "Tipo de cambio real bilateral con Estados Unidos. Hasta diciembre de 1996 usa la serie histórica del IIEP "
             "(importación, implícito), reescalada en enero de 1997; desde entonces, el promedio mensual oficial del "
-            "ITCRB Estados Unidos del BCRA. Es la serie que alimenta la vista Daniel Heymann."
+            "ITCRB Estados Unidos del BCRA. Es la serie que muestra la tarjeta Daniel Heymann."
         ),
         series=((utils.SOURCE_HEYMANN, utils.ID_HEYMANN),),
         etiquetas={utils.ID_HEYMANN: "ITCRB Estados Unidos"},
         destacadas=(utils.ID_HEYMANN,),
         colores={utils.ID_HEYMANN: "#3774AC"},
         color="#3774AC",
+    ),
+    # La vista que antes iba aparte en la barra: la distribución (densidad) del ITCRB con Estados Unidos.
+    GrupoIIEP(
+        clave="heymann",
+        titulo="Daniel Heymann",
+        autores="Área Macro",
+        resumen="Cómo se repartió el tipo de cambio real con Estados Unidos desde 1958: en qué niveles pasó más tiempo.",
+        descripcion=(
+            "Densidad (kernel) del tipo de cambio real bilateral con Estados Unidos, la serie mensual empalmada de la "
+            "tarjeta ITCRB (1958 en adelante), con el último dato marcado."
+        ),
+        series=((utils.SOURCE_HEYMANN, utils.ID_HEYMANN),),
+        etiquetas={utils.ID_HEYMANN: "ITCRB Estados Unidos"},
+        destacadas=(utils.ID_HEYMANN,),
+        colores={utils.ID_HEYMANN: "#c9961a"},
+        color="#c9961a",
+        meta="Distribución del ITCRB EE. UU. · desde 1958",
+        pagina="heymann",
     ),
 )
 GRUPOS_POR_CLAVE = {grupo.clave: grupo for grupo in GRUPOS}
@@ -733,6 +751,17 @@ def _detalle(grupo, df_index):
         return view_inflacion_cronica.mostrar(grupo, df_index)
     if grupo.pagina == "programas-estabilizacion":
         return view_programas_estabilizacion.mostrar(grupo, df_index)
+    if grupo.pagina == "heymann":
+        st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
+        st.markdown(
+            f"<div class='iiep-cabecera' style='--acento:{grupo.color}'>"
+            f"<div class='iiep-grupo-titulo'>{titulo_html(grupo.titulo)}</div>"
+            f"<div class='iiep-grupo-autores'>{escape(grupo.autores)}</div>"
+            f"<div class='iiep-grupo-descripcion'>{escape(grupo.descripcion)}</div></div>",
+            unsafe_allow_html=True,
+        )
+        import view_heymann
+        return view_heymann.show(utils.load_heymann_data())
     st.button("← Indicadores IIEP", key="iiep_volver", on_click=_cerrar)
     enlace = (f" <a href='{grupo.documento}' target='_blank' rel='noopener noreferrer'>Documento de trabajo ↗</a>"
               if grupo.documento else "")
