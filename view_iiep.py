@@ -54,6 +54,8 @@ class GrupoIIEP:
     pagina: str = ""
     # Texto de la tarjeta del mosaico en lugar de «N series · período» (grupos que no son series de tiempo).
     meta: str = ""
+    # Autores de la tarjeta del mosaico, si no son los mismos que los del encabezado de la página.
+    autores_tarjeta: str = ""
 
 
 AUTORES_DLU = "Pablo J. Mira, Gabriel Montes Rojas y Hermes Fernández"
@@ -105,7 +107,8 @@ GRUPOS = (
     GrupoIIEP(
         clave="incertidumbre",
         titulo="Índice de Incertidumbre Multidimensional",
-        autores=AUTORES_DLU,
+        autores="Hermes Fernández en Mira, Montes Rojas y Fernández (2026)",
+        autores_tarjeta="Hermes Fernández",
         resumen="Un índice mensual de incertidumbre macroeconómica, cambiaria, financiera y de expectativas, desde 2004.",
         descripcion=(
             "Primer componente principal de quince variables mensuales estandarizadas: inflación y su "
@@ -139,7 +142,7 @@ GRUPOS = (
     ),
     GrupoIIEP(
         clave="restriccion",
-        titulo="Restricción a la Compra de Dólares para Atesoramiento",
+        titulo="Índice de Restricción a la Compra de Dólares para Atesoramiento",
         autores=AUTORES_DLU,
         resumen="Qué tan difícil y cara es la compra de dólares para ahorro de una persona, mes a mes desde 2006.",
         descripcion=(
@@ -451,13 +454,25 @@ def _estilos():
         f"""
         <style>
         .iiep-intro {{ color: #545454; font-size: 0.95rem; margin: 0.2rem 0 1.4rem 0; max-width: 60rem; }}
+        /* Mosaico: una grilla de columnas iguales (tres en escritorio, dos en tableta, una en el celular, como en la v2).
+           Las filas en 1fr toman el alto de la fila más alta, así todas las tarjetas miden lo mismo (también las de la
+           última fila); cada tarjeta llena su celda y «Abrir» queda abajo. */
+        div.st-key-iiep_mosaico[data-testid="stVerticalBlock"] {{
+            display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 1rem 2rem;
+            align-items: stretch !important;
+        }}
+        div.st-key-iiep_mosaico[data-testid="stVerticalBlock"] > * {{ min-width: 0; }}
+        div[class*="st-key-iiep_abrir_"] {{ margin-top: auto; }}
+        @media (max-width: 1090px) {{
+            div.st-key-iiep_mosaico[data-testid="stVerticalBlock"] {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+        }}
+        @media (max-width: 640px) {{
+            div.st-key-iiep_mosaico[data-testid="stVerticalBlock"] {{ grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }}
+        }}
         .iiep-tarjeta {{ border-top: 4px solid var(--acento); padding-top: 0.9rem; }}
         .iiep-tarjeta-titulo {{ font-weight: 700; font-size: 1.2rem; line-height: 1.3; color: #000000; }}
-        /* Con tres tarjetas por fila, alturas mínimas para que los botones de una fila queden alineados. */
-        @media (min-width: 641px) {{ .iiep-tarjeta-titulo {{ min-height: 2.6em; }} .iiep-tarjeta-resumen {{ min-height: 4.5em; }}
-            .iiep-tarjeta-meta {{ min-height: 2.6em; }} }}
         .iiep-tarjeta-autores {{ font-size: 0.8rem; color: #6b6b6b; margin-top: 0.25rem; }}
-        .iiep-tarjeta-resumen {{ font-size: 0.9rem; color: #2b2b2b; margin-top: 0.7rem; line-height: 1.5; min-height: 3em; }}
+        .iiep-tarjeta-resumen {{ font-size: 0.9rem; color: #2b2b2b; margin-top: 0.7rem; line-height: 1.5; }}
         .iiep-tarjeta-meta {{ font-size: 0.78rem; color: #6b6b6b; margin: 0.5rem 0 0.9rem 0; }}
         .iiep-cabecera {{ border-left: 5px solid var(--acento); padding: 0.1rem 0 0.1rem 1rem; margin: 0.4rem 0 1.4rem 0; }}
         .iiep-grupo-titulo {{ font-weight: 700; font-size: 1.75rem; line-height: 1.2; color: #000000; }}
@@ -557,29 +572,26 @@ def _mosaico(df_index):
         "buscador de Series Macro con institución IIEP.</div>",
         unsafe_allow_html=True,
     )
-    # Tres tarjetas por fila en escritorio (Streamlit las apila de a una en el celular). Se arma por filas para
-    # que cada fila arranque alineada aunque una tarjeta tenga el resumen más largo.
-    por_fila = 3
-    for inicio in range(0, len(GRUPOS), por_fila):
-        columnas = st.columns(por_fila, gap="medium")
-        for posicion, grupo in enumerate(GRUPOS[inicio:inicio + por_fila]):
-            _tarjeta(columnas[posicion], grupo, df_index)
+    # Tres tarjetas por fila en escritorio, dos en tableta y una en el celular: la grilla la arma el CSS de
+    # `_estilos` sobre este contenedor (con st.columns, cada fila tendría su propio alto).
+    with st.container(key="iiep_mosaico"):
+        for grupo in GRUPOS:
+            _tarjeta(grupo, df_index)
 
 
-def _tarjeta(columna, grupo, df_index):
+def _tarjeta(grupo, df_index):
     filas = series_del_grupo(grupo, df_index)
-    with columna:
-        with st.container(border=True):
-            st.markdown(
-                f"<div class='iiep-tarjeta' style='--acento:{grupo.color}'>"
-                f"<div class='iiep-tarjeta-titulo'>{titulo_html(grupo.titulo)}</div>"
-                f"<div class='iiep-tarjeta-autores'>{escape(grupo.autores)}</div>"
-                f"<div class='iiep-tarjeta-resumen'>{escape(grupo.resumen)}</div>"
-                f"<div class='iiep-tarjeta-meta'>{escape(grupo.meta or periodo_y_frecuencia(filas))}</div></div>",
-                unsafe_allow_html=True,
-            )
-            st.button("Abrir", key=f"iiep_abrir_{grupo.clave}", disabled=filas.empty,
-                      on_click=_abrir, args=(grupo.clave,), width="stretch")
+    with st.container(border=True):
+        st.markdown(
+            f"<div class='iiep-tarjeta' style='--acento:{grupo.color}'>"
+            f"<div class='iiep-tarjeta-titulo'>{titulo_html(grupo.titulo)}</div>"
+            f"<div class='iiep-tarjeta-autores'>{escape(grupo.autores_tarjeta or grupo.autores)}</div>"
+            f"<div class='iiep-tarjeta-resumen'>{escape(grupo.resumen)}</div>"
+            f"<div class='iiep-tarjeta-meta'>{escape(grupo.meta or periodo_y_frecuencia(filas))}</div></div>",
+            unsafe_allow_html=True,
+        )
+        st.button("Abrir", key=f"iiep_abrir_{grupo.clave}", disabled=filas.empty,
+                  on_click=_abrir, args=(grupo.clave,), width="stretch")
 
 
 def _kpis(resumen, filas, colores, notas=None, decimales=1):

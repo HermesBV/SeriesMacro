@@ -29,6 +29,15 @@ class FlujosIndicadoresIIEPTests(unittest.TestCase):
         self.assertFalse(prueba.exception)
         self.assertEqual(prueba.button_group[0].value, ["Brutas", "Netas", "Líquidas"])
 
+    def test_mosaico_con_una_tarjeta_por_grupo_y_su_autoria(self):
+        prueba = app(vista="iiep")
+        self.assertFalse(prueba.exception)
+        abrir = [b.key for b in prueba.button if (b.key or "").startswith("iiep_abrir_")]
+        self.assertEqual(len(abrir), 8)
+        html = "".join(m.value for m in prueba.markdown)
+        self.assertIn("<div class='iiep-tarjeta-autores'>Hermes Fernández</div>", html)
+        self.assertIn("Índice de Restricción a la Compra de Dólares", html)
+
     def test_volver_y_salir_de_la_vista_dejan_el_mosaico(self):
         prueba = app(vista="iiep", grupo="reservas")
         boton(prueba, "iiep_volver").click().run()

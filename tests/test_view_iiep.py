@@ -97,6 +97,14 @@ class IndicadoresIIEPTests(unittest.TestCase):
             self.assertEqual(self.grupos[clave].decimales, 2)
         self.assertTrue(self.grupos["restriccion"].escalonado)
 
+    def test_autoria_del_indice_de_incertidumbre_y_titulo_del_de_restriccion(self):
+        incertidumbre, restriccion = self.grupos["incertidumbre"], self.grupos["restriccion"]
+        self.assertEqual(incertidumbre.autores_tarjeta, "Hermes Fernández")
+        self.assertEqual(incertidumbre.autores, "Hermes Fernández en Mira, Montes Rojas y Fernández (2026)")
+        self.assertIn("Mira, P. J., Montes Rojas, G. y Fernández, H. (2026)", incertidumbre.cita)
+        self.assertEqual(restriccion.titulo, "Índice de Restricción a la Compra de Dólares para Atesoramiento")
+        self.assertEqual(restriccion.autores_tarjeta, "")
+
     def test_formato_numerico_y_fechas(self):
         self.assertEqual(view_iiep.numero(46091.725), "46.091,7")
         self.assertEqual(view_iiep.numero(-2451.86), "−2.451,9")
