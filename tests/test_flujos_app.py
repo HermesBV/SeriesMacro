@@ -134,6 +134,15 @@ class BuscadorMacroTests(unittest.TestCase):
         self.assertFalse(prueba.exception)
         self.assertTrue(any(b.label == "Limpiar filtros" for b in prueba.button))
 
+    def test_base_completa_con_y_sin_series_elegidas(self):
+        prueba = app()
+        self.assertEqual([b.label for b in prueba.download_button], ["Descargar Base (Completa)"])
+        prueba.session_state["selected_ids"] = {"iiep::itcrb-eeuu-empalmado-importacion-m"}
+        prueba.run()
+        self.assertFalse(prueba.exception)
+        self.assertEqual([b.label for b in prueba.download_button],
+                         ["Descargar Datos (Filtrados)", "Descargar Base (Completa)"])
+
 
 if __name__ == "__main__":
     unittest.main()

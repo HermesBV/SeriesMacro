@@ -216,7 +216,7 @@ def _render_controles_series(series_metadata):
     if changed:
         st.rerun()
 
-def _render_botones_descarga(selected_rows_global, all_data_sheets):
+def _estilo_descargas():
     st.markdown(
         """
         <style>
@@ -245,8 +245,31 @@ def _render_botones_descarga(selected_rows_global, all_data_sheets):
         unsafe_allow_html=True,
     )
 
+
+def _render_descarga_base():
+    """La base completa se ofrece siempre, con o sin series elegidas."""
+    st.download_button(
+        label="Descargar Base (Completa)",
+        data=utils.get_full_database_archive(),
+        file_name="SeriesMacro_base_e_indice.zip",
+        mime="application/zip",
+        width="stretch",
+    )
+
+
+def _render_sin_seleccion():
+    """Sin series elegidas: el aviso y, en la columna de la descarga, la base completa."""
+    _estilo_descargas()
+    c_aviso, c_base = st.columns([7.3, 2.7], gap="small", vertical_alignment="center")
+    with c_aviso:
+        st.info("Seleccioná series en el buscador de abajo para graficar.")
+    with c_base:
+        _render_descarga_base()
+
+
+def _render_botones_descarga(selected_rows_global, all_data_sheets):
+    _estilo_descargas()
     excel_filtered = utils.convert_df_to_excel_filtered(selected_rows_global, all_data_sheets)
-    excel_full = utils.get_full_database_archive()
 
     b_void, b_col3, b_col4 = st.columns([4.6, 2.7, 2.7], gap="small")
 
@@ -259,13 +282,7 @@ def _render_botones_descarga(selected_rows_global, all_data_sheets):
             width="stretch",
         )
     with b_col4:
-        st.download_button(
-            label="Descargar Base (Completa)",
-            data=excel_full,
-            file_name="SeriesMacro_base_e_indice.zip",
-            mime="application/zip",
-            width="stretch",
-        )
+        _render_descarga_base()
 
 
 def _render_descarga_coyuntura():
@@ -565,7 +582,8 @@ def show(df_index):
     all_data_sheets = utils.load_data_sheets(selected_sheets)
 
     if selected_rows_global.empty:
-        st.info("Seleccioná series en el buscador de abajo para graficar.")
+        with st.container(key="descargas_macro"):
+            _render_sin_seleccion()
     else:
         st.markdown("<div style='height: 14px;'></div>", unsafe_allow_html=True)
         items = _construir_items_series(selected_rows_global, all_data_sheets)
