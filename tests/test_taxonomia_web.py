@@ -77,11 +77,14 @@ class TemasTests(unittest.TestCase):
         """El orden de temas y subtemas de la web es el de tools/taxonomia/arbol.py de SeriesScraper."""
         import importlib.util
         import os
-        carpeta = os.environ.get('SERIESSCRAPER_DIR', os.path.expanduser(
-            '~/code/SeriesM/SeriesMacrov1/SeriesScraper/.claude/worktrees/taxonomia'))
+        # El SeriesScraper de al lado (los dos repos en la misma carpeta) o SERIESSCRAPER_DIR.
+        carpeta = os.environ.get('SERIESSCRAPER_DIR') or os.path.join(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'SeriesScraper')
         ruta = os.path.join(carpeta, 'tools', 'taxonomia', 'arbol.py')
         if not os.path.exists(ruta):
             self.skipTest(f'no está el árbol del scraper en {ruta} (SERIESSCRAPER_DIR)')
+        if 'SUBTEMAS' not in open(ruta, encoding='utf-8').read():
+            self.skipTest('el SeriesScraper de al lado todavía no tiene el árbol de doce temas')
         spec = importlib.util.spec_from_file_location('arbol_scraper', ruta)
         arbol = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(arbol)
@@ -291,20 +294,3 @@ class RevisionVisualTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
-
-class TemasDelScraperTests(unittest.TestCase):
-    """Los temas de la web son los del árbol de SeriesScraper (tools/taxonomia/arbol.py), en orden."""
-
-    def test_temas_iguales_a_los_del_arbol(self):
-        import re
-        from pathlib import Path
-        import os
-        raiz = Path(os.environ.get("SERIESSCRAPER_DIR") or Path(__file__).resolve().parents[2] / "SeriesScraper")
-        arbol = raiz / "tools" / "taxonomia" / "arbol.py"
-        if not arbol.is_file():
-            self.skipTest("sin SeriesScraper al lado (SERIESSCRAPER_DIR)")
-        bloque = re.search(r"^TEMAS = \((.*?)^\)", arbol.read_text(encoding="utf-8"), re.M | re.S)
-        if bloque is None:
-            self.skipTest("el SeriesScraper de al lado todavía no tiene el árbol de doce temas")
-        import utils
-        self.assertEqual(tuple(re.findall(r'"([^"]+)"', bloque.group(1))), tuple(utils.TOPIC_ORDER))
