@@ -121,6 +121,13 @@ class CaracteristicasTests(unittest.TestCase):
         # Índice viejo: «Preferida» vacía no oculta nada.
         self.assertEqual(len(filtrar(self.viejo, hide_duplicates=True)), 4)
 
+    def test_copia_cuya_preferida_no_se_publica_no_se_oculta(self):
+        # La preferida (bcra|bm-d) no está entre las que muestra la web: la copia queda visible.
+        sin_preferida = utils.mark_repository_copies(self.nuevo[self.nuevo['ID'].ne('bm-d')])
+        self.assertFalse(sin_preferida[utils.COPY_COLUMN].any())
+        self.assertIn('143.3_NO_PR_2004_A_21', filtrar(sin_preferida, hide_duplicates=True)['ID'].tolist())
+        self.assertEqual(self.nuevo[utils.COPY_COLUMN].sum(), 1)
+
     def test_el_texto_busca_en_las_caracteristicas(self):
         self.assertEqual(filtrar(self.nuevo, texto='desestacionalizada')['ID'].tolist(), ['emae-m'])
         self.assertEqual(sorted(filtrar(self.nuevo, texto='MONEDA NACIONAL')['ID']),

@@ -224,16 +224,13 @@ def repositorios(valor, df_index, por_clave=None):
     if valor:
         if por_clave is None and "_Clave" in df_index:
             por_clave = df_index.set_index("_Clave", drop=False)
-        for parte in str(valor).split(";"):
-            fuente, _, ident = parte.strip().partition("|")
-            if not fuente.strip() or not ident.strip():
-                continue
-            clave = f"{fuente.strip()}::{ident.strip()}"
+        for clave in utils.repository_keys(valor):
+            fuente, _, ident = clave.partition("::")
             fila = por_clave.loc[clave] if por_clave is not None and clave in por_clave.index else None
             if isinstance(fila, pd.DataFrame):
                 fila = fila.iloc[0]
             if fila is None:
-                nombres[clave] = f"{fuente.strip()} · {ident.strip()}"
+                nombres[clave] = f"{fuente} · {ident}"
             else:
                 origen = fila.get("Canal") or fila.get(utils.PRODUCER_COLUMN) or fila.get("Código fuente")
                 nombres[clave] = f"{fila.get('Nombre serie')} ({origen})" if origen else str(fila.get("Nombre serie"))
@@ -434,7 +431,7 @@ def _render_buscador(df_index):
         with column_col:
             characteristic_values[column] = st.selectbox(column, options, key=_characteristic_key(column))
     has_up_to_date = "Al día" in df_index and df_index["Al día"].ne("").any()
-    has_duplicates = "Preferida" in df_index and df_index["Preferida"].eq("No").any()
+    has_duplicates = bool(df_index[utils.COPY_COLUMN].any()) if utils.COPY_COLUMN in df_index else False
     only_up_to_date = hide_duplicates = False
     if has_up_to_date or has_duplicates:
         check_cols = st.columns(4)

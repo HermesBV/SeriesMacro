@@ -9,7 +9,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from utils import TOPIC_ORDER, sort_topics
+from utils import COPY_COLUMN, TOPIC_ORDER, mark_repository_copies, sort_topics
 
 
 # El árbol «por institución» agrupa por organismo productor (utils.PRODUCER_COLUMN); un
@@ -217,11 +217,11 @@ def _branch_html(nodes: pd.DataFrame, topics: bool = False) -> str:
 
 
 def without_repository_copies(df: pd.DataFrame) -> pd.DataFrame:
-    """Sin las copias de repositorio (`Preferida` = «No»), como el buscador con «Ocultar duplicados»
-    activada. Con `Preferida` vacía o ausente no saca nada."""
-    if "Preferida" not in df:
-        return df
-    return df[df["Preferida"].map(_clean) != "No"]
+    """Sin las copias de repositorio, como el buscador con «Ocultar duplicados» activada
+    (utils.mark_repository_copies). Con `Preferida` vacía o ausente no saca nada."""
+    if COPY_COLUMN not in df:
+        df = mark_repository_copies(df)
+    return df[~df[COPY_COLUMN]]
 
 
 def show(df: pd.DataFrame) -> None:

@@ -81,7 +81,7 @@ def como_excel(df: pd.DataFrame) -> pd.ExcelFile:
 def cargar(df: pd.DataFrame) -> pd.DataFrame:
     """Lo que la web arma a partir de ese índice (sin filtrar por hojas de la base)."""
     import utils
-    return utils._load_coded_metadata(como_excel(df))
+    return utils.mark_repository_copies(utils._load_coded_metadata(como_excel(df)))
 
 
 # Temas viejos → (tema nuevo, subtema) para armar un índice nuevo a partir del publicado.
@@ -127,6 +127,9 @@ def indice_publicado_con_taxonomia(ruta_indice: str, destino: str, por_fuente: i
     muestra['Repositorios'] = ''
     segunda = muestra.groupby('Código fuente').cumcount().eq(1) & ~muestra['Código fuente'].astype(str).str.startswith('iiep')
     muestra['Preferida'] = ['No' if copia else 'Sí' for copia in segunda]
+    # Cada copia apunta a la primera serie de su fuente, que es la preferida.
+    primera = muestra.groupby('Código fuente')['ID'].transform('first')
+    muestra.loc[segunda, 'Repositorios'] = muestra.loc[segunda, 'Código fuente'] + '|' + primera[segunda]
     with pd.ExcelWriter(destino, engine='openpyxl') as escritor:
         muestra.to_excel(escritor, sheet_name='Codificacion', index=False)
     return muestra

@@ -57,6 +57,9 @@ TAXONOMY_COLUMNS = (
     'Al día', 'Clave de concepto', 'Repositorios', 'Preferida',
 )
 PRODUCER_COLUMN = '_Productor'
+# Copia de repositorio que se oculta: `Preferida` = «No» y alguna de sus otras copias se ve en la
+# web y no es «No». Si la preferida no se publica acá (p. ej. Hacienda en pausa), la copia queda.
+COPY_COLUMN = '_Copia'
 # Características que se muestran en la ficha de una serie, con su etiqueta, y las que se filtran.
 CHARACTERISTIC_COLUMNS = (
     'Organismo productor', 'Canal', 'Transformación', 'Tipo de medida', 'Ajuste', 'Base de precios',
@@ -227,6 +230,37 @@ def _only_chartable_series(df, excel_file):
     return chartable.loc[~paused_hacienda].copy()
 
 
+def repository_keys(value):
+    """Las claves `Código fuente::ID` de «Código fuente|ID; …»."""
+    keys = []
+    for part in str(value or '').split(';'):
+        source, _, ident = part.strip().partition('|')
+        if source.strip() and ident.strip():
+            keys.append(f'{source.strip()}::{ident.strip()}')
+    return keys
+
+
+def mark_repository_copies(df):
+    """Marca en COPY_COLUMN las copias que «Ocultar duplicados» y el Mapa sacan.
+
+    Una serie con `Preferida` = «No» se oculta sólo si otra de sus copias está entre las que
+    muestra la web y no es «No»: así nunca desaparece una serie cuya preferida no se publica acá.
+    """
+    df = df.copy()
+    df[COPY_COLUMN] = False
+    if 'Preferida' not in df.columns or '_Clave' not in df.columns:
+        return df
+    candidates = df['Preferida'].eq('No')
+    if not candidates.any():
+        return df
+    shown = set(df.loc[~candidates, '_Clave'])
+    df.loc[candidates, COPY_COLUMN] = [
+        any(key in shown for key in repository_keys(value))
+        for value in df.loc[candidates, 'Repositorios']
+    ]
+    return df
+
+
 def get_base64_image(image_path):
     if os.path.exists(image_path):
         with open(image_path, "rb") as img_file:
@@ -262,6 +296,7 @@ def _load_metadata(database_version):
                 "El índice no contiene la hoja 'Codificacion' con el esquema esperado."
             )
         df = _only_chartable_series(df, excel_file)
+        df = mark_repository_copies(df)
     df['ID'] = df['ID'].astype(str).str.strip()
     if df['ID'].eq('').any() or df.duplicated(['Código fuente', 'ID']).any():
         raise ValueError("La hoja de codificación contiene claves de fuente e ID vacías o duplicadas.")
@@ -439,7 +474,8 @@ def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_fi
     """Filtra el índice con los selectores del buscador.
 
     `characteristic_filters` es {columna: valor} («Todas» no filtra). `only_up_to_date` deja las de
-    `Al día` = «Sí»; `hide_duplicates` saca las copias de repositorio (`Preferida` = «No»). Con un
+    `Al día` = «Sí»; `hide_duplicates` saca las copias de repositorio (COPY_COLUMN; si falta,
+    `Preferida` = «No»). Con un
     índice viejo esas columnas están vacías: «Solo al día» no deja ninguna y no se oculta nada.
     """
     # «Institución» en la web es el organismo productor (o la institución, si el índice no lo trae).
@@ -463,7 +499,9 @@ def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_fi
             mask &= df[column] == selected
     if only_up_to_date and 'Al día' in df.columns:
         mask &= df['Al día'] == 'Sí'
-    if hide_duplicates and 'Preferida' in df.columns:
+    if hide_duplicates and COPY_COLUMN in df.columns:
+        mask &= ~df[COPY_COLUMN]
+    elif hide_duplicates and 'Preferida' in df.columns:
         mask &= df['Preferida'] != 'No'
     keep = mask.to_numpy(copy=True)
     if search_text:
