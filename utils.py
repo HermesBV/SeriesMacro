@@ -401,11 +401,14 @@ def _full_database_archive(database_version):
 # --- FUNCIONES DE FILTRADO Y EXPORTACIÓN ---
 def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_filter, freq_filter, valuation_filter="Todas"):
     dff = df.copy()
+    # «Institución» en la web es el organismo productor (o la institución, si el índice no lo trae).
+    producer = PRODUCER_COLUMN if PRODUCER_COLUMN in dff.columns else 'Institución'
     if search_text:
         mask = (
             dff['Nombre serie'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
             dff['Detalle'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
             dff['Institución'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
+            dff[producer].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
             dff['Área'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
             dff['Subárea 1'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
             dff['Subárea 2'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
@@ -413,7 +416,7 @@ def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_fi
         )
         dff = dff[mask]
     if institution_filter != "Todas":
-        dff = dff[dff['Institución'] == institution_filter]
+        dff = dff[dff[producer] == institution_filter]
     for column, selected in zip(['Área', 'Subárea 1', 'Subárea 2', 'Subárea 3'], hierarchy_filters):
         if selected != 'Todas':
             dff = dff[dff[column] == selected]

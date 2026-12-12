@@ -318,11 +318,13 @@ def _render_buscador(df_index):
         freqs += sorted(available_freqs.difference(frequency_order))
         freq_sel = st.selectbox("Frecuencia", freqs, key="s_freq")
 
-    institutions = ["Todas"] + utils.sort_classification_values(df_index["Institución"].dropna().unique())
+    # «Institución» muestra y filtra el organismo productor (o la institución, si el índice no lo trae).
+    producer = utils.PRODUCER_COLUMN
+    institutions = ["Todas"] + utils.sort_classification_values(df_index[producer].dropna().unique())
     institution_col, *level_cols = st.columns(5)
     with institution_col:
         institution_sel = st.selectbox("Institución", institutions, key="s_institucion")
-    institution_rows = df_index if institution_sel == "Todas" else df_index[df_index["Institución"] == institution_sel]
+    institution_rows = df_index if institution_sel == "Todas" else df_index[df_index[producer] == institution_sel]
     hierarchy_cols = ["Área", "Subárea 1", "Subárea 2", "Subárea 3"]
     hierarchy_values = []
     parent_rows = institution_rows
@@ -367,6 +369,7 @@ def _render_buscador(df_index):
         series_tree.show(df_filtered_view, tree_key)
         return
     df_filtered_view["Seleccionar"] = df_filtered_view["_Clave"].isin(st.session_state["selected_ids"])
+    df_filtered_view["Institución"] = df_filtered_view[producer]
     # Al navegador sólo van las columnas visibles (el índice tiene 38).
     visibles = ["Seleccionar", "Nombre serie", "Detalle", "Unidad", "Valoración", "Frecuencia",
                 "Desde", "Hasta", "Tema", "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3"]

@@ -45,6 +45,14 @@ class ProductorTests(unittest.TestCase):
         self.assertEqual(series_path(filas.iloc[0]), ('INDEC', 'IPC'))
         self.assertEqual(hierarchy_nodes(filas)['label'].tolist(), ['INDEC', 'IPC'])
 
+    def test_filtro_institucion_por_productor(self):
+        df = nuevo_con_temas_viejos()
+        df.loc[df['ID'].eq('143.3_NO_PR_2004_A_21'), 'Institución'] = 'Ministerio de Economía'
+        df = indice_prueba.cargar(df)
+        filtradas = utils.filter_data(df, '', 'BCRA', ['Todas'] * 4, 'Todos', 'Todas')
+        self.assertEqual(sorted(filtradas['ID']), ['143.3_NO_PR_2004_A_21', 'bm-d'])
+        self.assertTrue(utils.filter_data(df, '', 'Ministerio de Economía', ['Todas'] * 4, 'Todos', 'Todas').empty)
+
     def test_la_descarga_no_lleva_columnas_internas(self):
         df = indice_prueba.cargar(indice_prueba.indice_viejo())
         libro = pd.ExcelFile(__import__('io').BytesIO(utils.convert_df_to_excel_filtered(df, {})), engine='calamine')
