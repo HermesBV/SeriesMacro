@@ -216,7 +216,16 @@ def _branch_html(nodes: pd.DataFrame, topics: bool = False) -> str:
     </style><div class="classification-tree">""" + roots + "</div>"
 
 
+def without_repository_copies(df: pd.DataFrame) -> pd.DataFrame:
+    """Sin las copias de repositorio (`Preferida` = «No»), como el buscador con «Ocultar duplicados»
+    activada. Con `Preferida` vacía o ausente no saca nada."""
+    if "Preferida" not in df:
+        return df
+    return df[df["Preferida"].map(_clean) != "No"]
+
+
 def show(df: pd.DataFrame) -> None:
+    df = without_repository_copies(df)
     if df.empty:
         st.info("Todavía no hay series disponibles para mostrar en el mapa.")
         return

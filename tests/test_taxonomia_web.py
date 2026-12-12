@@ -155,6 +155,13 @@ class CaracteristicasTests(unittest.TestCase):
         self.assertLess(html.index('tree-name">Actividad y producto'), html.index('tree-name">Precios'))
         self.assertLess(html.index('tree-name">Precios'), html.index('tree-name">Dinero y bancos'))
 
+    def test_mapa_sin_copias_de_repositorio(self):
+        from view_mapa_datos import without_repository_copies
+        self.assertEqual(len(without_repository_copies(self.nuevo)), 3)
+        self.assertNotIn('143.3_NO_PR_2004_A_21', without_repository_copies(self.nuevo)['ID'].tolist())
+        self.assertEqual(len(without_repository_copies(self.viejo)), 4)
+        self.assertEqual(len(without_repository_copies(self.viejo.drop(columns='Preferida'))), 4)
+
     def test_temas_en_el_orden_de_la_taxonomia(self):
         self.assertEqual(utils.sort_topics(['Sin clasificar', 'Precios', 'Economía internacional',
                                             'Actividad y producto', 'Dinero y bancos']),

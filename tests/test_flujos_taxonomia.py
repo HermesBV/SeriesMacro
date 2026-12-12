@@ -106,6 +106,11 @@ class FlujosTaxonomiaTests(unittest.TestCase):
         texto = " ".join(str(h.proto.body) for h in prueba.get("html"))
         self.assertIn("Dinero y bancos", texto)
         self.assertNotIn("Indicadores empresariales", texto)
+        cantidad = next(c.value for c in prueba.caption if "series disponibles" in c.value)
+        visibles = utils.load_metadata()
+        esperadas = int(visibles["Preferida"].ne("No").sum())
+        self.assertLess(esperadas, len(visibles))
+        self.assertEqual(cantidad, f"{esperadas:,} series disponibles".replace(",", "."))
         self.assertIn("Agregados monetarios", texto)
 
 
