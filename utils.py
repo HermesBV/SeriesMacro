@@ -48,12 +48,28 @@ TOPICS = {
         'Sector externo', 'Trabajo e ingresos',
     )
 }
+# Columnas que el índice agrega con la taxonomía (interfaz congelada del 12/12/2026).
+# Un índice viejo no las trae: se leen como texto vacío y la web anda igual.
+TAXONOMY_COLUMNS = (
+    'Subtema', 'Organismo productor', 'Canal', 'Transformación', 'Tipo de medida', 'Ajuste',
+    'Base de precios', 'Moneda', 'Escala', 'Base del índice', 'Nivel geográfico', 'Geografía',
+    'Al día', 'Clave de concepto', 'Repositorios', 'Preferida',
+)
+PRODUCER_COLUMN = '_Productor'
 TOPIC_ALIASES = {
     'riesgo país': 'Mercados financieros',
     'salarios': 'Trabajo e ingresos',
     'tipo de cambio': 'Sector externo',
     'trabajo': 'Trabajo e ingresos',
 }
+
+
+def _clean_text(value):
+    """Texto de una celda sin espacios de más; vacío si falta."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return ''
+    text = ' '.join(str(value).split())
+    return '' if text.casefold() in {'nan', 'none', 'null'} else text
 
 
 def normalize_topic(value):
@@ -101,6 +117,15 @@ def _load_coded_metadata(excel_file):
                    'Grupo de series 1', 'Grupo de series 2']:
         if column not in df.columns:
             df[column] = ''
+    for column in TAXONOMY_COLUMNS:
+        if column in df.columns:
+            df[column] = df[column].map(_clean_text)
+        else:
+            df[column] = ''
+    # Quién produce la serie: el organismo productor; si el índice no lo trae, la institución.
+    institution = df['Institución'].map(_clean_text)
+    df[PRODUCER_COLUMN] = df['Organismo productor'].where(df['Organismo productor'].ne(''), institution)
+    df.loc[df[PRODUCER_COLUMN].eq(''), PRODUCER_COLUMN] = 'Sin clasificar'
     if 'Tema' not in df.columns:
         df['Tema'] = df['Tema dataset'].fillna('Sin clasificar').astype(str).str.strip()
     df['Tema'] = df['Tema'].map(normalize_topic)
@@ -403,7 +428,8 @@ def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_fi
 def convert_df_to_excel_filtered(metadata_selected, data_dict):
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        meta_to_save = metadata_selected.drop(columns=['Seleccionar', 'Fuente_Label', '_Clave'], errors='ignore')
+        internas = [c for c in metadata_selected.columns if str(c).startswith('_')]
+        meta_to_save = metadata_selected.drop(columns=['Seleccionar', 'Fuente_Label', *internas], errors='ignore')
         meta_to_save.to_excel(writer, sheet_name='Indice', index=False)
         grouped = metadata_selected.groupby('Pestaña')
         for tab_name, group in grouped:

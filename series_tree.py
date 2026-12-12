@@ -10,8 +10,10 @@ import pandas as pd
 import streamlit as st
 
 
+# «Agrupado por institución»: la raíz es el organismo productor (utils.PRODUCER_COLUMN, que
+# cae en «Institución» si el índice no lo trae).
 LEVELS = (
-    "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3",
+    "_Productor", "Área", "Subárea 1", "Subárea 2", "Subárea 3",
     "Grupo de hojas", "Hoja origen",
     "Grupo de series 1", "Grupo de series 2",
 )
@@ -76,7 +78,10 @@ def _sheet_label(source: str, sheet: str, dataset: str, ancestors: list[str]) ->
 
 def series_path(row: pd.Series) -> tuple[str, ...]:
     """Omite niveles sin información y conserva el orden del inventario."""
-    return _path_values((row.get(column) for column in LEVELS),
+    values = [row.get(column) for column in LEVELS]
+    if "_Productor" not in row.index:
+        values[0] = row.get("Institución")
+    return _path_values(values,
                         row.get("Código fuente"), row.get("Título dataset"))
 
 
@@ -89,8 +94,16 @@ def _path_values(values, source: object = None, dataset: object = None) -> tuple
     return tuple(value for value in parts if value)
 
 
+def _level_values(df: pd.DataFrame, column: str):
+    if column in df:
+        return df[column].array
+    if column == "_Productor" and "Institución" in df:
+        return df["Institución"].array
+    return [""] * len(df)
+
+
 def _paths(df: pd.DataFrame) -> list[tuple[str, ...]]:
-    columns = [df[column].array if column in df else [""] * len(df) for column in LEVELS]
+    columns = [_level_values(df, column) for column in LEVELS]
     sources = df["Código fuente"].array if "Código fuente" in df else [""] * len(df)
     datasets = df["Título dataset"].array if "Título dataset" in df else [""] * len(df)
     return [_path_values(values, source, dataset)

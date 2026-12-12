@@ -10,7 +10,9 @@ import pandas as pd
 import streamlit as st
 
 
-LEVELS = ("Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3")
+# El árbol «por institución» agrupa por organismo productor (utils.PRODUCER_COLUMN); un
+# índice viejo sin esa columna cae en «Institución».
+LEVELS = ("_Productor", "Área", "Subárea 1", "Subárea 2", "Subárea 3")
 COLORS = (
     "#0B6E69", "#C2410C", "#3774AC", "#6E52A3", "#A3445F",
     "#9A6B12", "#237347", "#8A5A44", "#4D6F91", "#66757F",
@@ -35,10 +37,16 @@ def topic_counts(df: pd.DataFrame) -> pd.DataFrame:
     ).drop(columns="Sin clasificar al final").reset_index(drop=True)
 
 
+def _level(df: pd.DataFrame, column: str) -> pd.Series:
+    if column not in df and column == "_Productor":
+        column = "Institución"
+    return df[column].map(_clean) if column in df else pd.Series("", index=df.index)
+
+
 def hierarchy_nodes(df: pd.DataFrame) -> pd.DataFrame:
     """Agrupa institución → área → subáreas hasta el último nivel real."""
     prefix_counts: Counter[tuple[str, ...]] = Counter()
-    columns = [df[level].map(_clean) if level in df else pd.Series("", index=df.index) for level in LEVELS]
+    columns = [_level(df, level) for level in LEVELS]
     for values in zip(*columns):
         # Estos textos son relleno del inventario, no niveles navegables.
         values = tuple(
