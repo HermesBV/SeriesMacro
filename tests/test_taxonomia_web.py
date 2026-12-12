@@ -73,6 +73,36 @@ class TemasTests(unittest.TestCase):
             self.assertEqual(utils.normalize_topic(tema), tema)
         self.assertEqual(utils.normalize_topic(''), 'Sin clasificar')
 
+    def test_temas_y_subtemas_iguales_al_arbol_del_scraper(self):
+        """El orden de temas y subtemas de la web es el de tools/taxonomia/arbol.py de SeriesScraper."""
+        import importlib.util
+        import os
+        carpeta = os.environ.get('SERIESSCRAPER_DIR', os.path.expanduser(
+            '~/code/SeriesM/SeriesMacrov1/SeriesScraper/.claude/worktrees/taxonomia'))
+        ruta = os.path.join(carpeta, 'tools', 'taxonomia', 'arbol.py')
+        if not os.path.exists(ruta):
+            self.skipTest(f'no está el árbol del scraper en {ruta} (SERIESSCRAPER_DIR)')
+        spec = importlib.util.spec_from_file_location('arbol_scraper', ruta)
+        arbol = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(arbol)
+        self.assertEqual(utils.TOPIC_ORDER, tuple(arbol.TEMAS))
+        self.assertEqual(utils.SUBTOPIC_ORDER, {tema: tuple(subs) for tema, subs in arbol.SUBTEMAS.items()})
+        for viejo, nuevo in getattr(arbol, 'TEMAS_ANTERIORES', {}).items():
+            self.assertEqual(utils.normalize_topic(viejo), nuevo)
+
+    def test_subtemas_en_el_orden_de_la_taxonomia(self):
+        self.assertEqual(utils.sort_subtopics(['Industria', 'Sin clasificar', 'Actividad mensual', 'Otro',
+                                               'Precios al consumidor', 'PIB y oferta y demanda globales']),
+                         ['PIB y oferta y demanda globales', 'Actividad mensual', 'Industria',
+                          'Precios al consumidor', 'Otro', 'Sin clasificar'])
+        df = indice_prueba.indice_nuevo()
+        df.loc[df['ID'].eq('ipc-m'), ['Tema', 'Subtema']] = ['Actividad y producto', 'Construcción']
+        df.loc[df['ID'].eq('emae-m'), 'Subtema'] = 'PIB y oferta y demanda globales'
+        nodos = hierarchy_nodes(indice_prueba.cargar(df), TOPIC_LEVELS)
+        html = _branch_html(nodos, topics=True)
+        # El orden fijo, no el alfabético: «PIB y oferta…» antes que «Construcción».
+        self.assertLess(html.index('tree-name">PIB y oferta'), html.index('tree-name">Construcción'))
+
     def test_indice_viejo_y_nuevo_quedan_con_los_mismos_temas(self):
         viejo = indice_prueba.cargar(indice_prueba.indice_viejo())
         nuevo = indice_prueba.cargar(indice_prueba.indice_nuevo())

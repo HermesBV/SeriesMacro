@@ -425,7 +425,7 @@ def _render_buscador(df_index):
     subtema_sel = "Todos"
     if col_subtema is not None:
         topic_rows = df_index if tema_sel == "Todos" else df_index[df_index["Tema"] == tema_sel]
-        subtemas = ["Todos"] + utils.sort_classification_values(v for v in topic_rows["Subtema"].unique() if v)
+        subtemas = ["Todos"] + utils.sort_subtopics(v for v in topic_rows["Subtema"].unique() if v)
         if st.session_state.get("s_subtema", "Todos") not in subtemas:
             st.session_state["s_subtema"] = "Todos"
         with col_subtema:

@@ -9,7 +9,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from utils import COPY_COLUMN, TOPIC_ORDER, mark_repository_copies, sort_topics
+from utils import COPY_COLUMN, SUBTOPIC_ORDER, TOPIC_ORDER, mark_repository_copies, sort_topics
 
 
 # El árbol «por institución» agrupa por organismo productor (utils.PRODUCER_COLUMN); un
@@ -140,9 +140,18 @@ def _branch_html(nodes: pd.DataFrame, topics: bool = False) -> str:
     children: dict[str, list[dict]] = {}
     for node in nodes.to_dict("records"):
         children.setdefault(node["parent"], []).append(node)
+    # Por tema, los subtemas (nivel 1) van en el orden de la taxonomía; lo que no es un subtema
+    # conocido (un índice viejo pone ahí el indicador) sigue por cantidad.
+    subtopic_rank = {}
+    if topics:
+        for topic in TOPIC_ORDER:
+            for subtopic in SUBTOPIC_ORDER.get(topic, ()):
+                subtopic_rank.setdefault(subtopic, len(subtopic_rank))
+    unknown = len(subtopic_rank)
     for siblings in children.values():
         siblings.sort(key=lambda node: (
             node["label"].casefold() == "sin clasificar",
+            subtopic_rank.get(node["label"], unknown) if node["level"] == 1 else unknown,
             -int(node["count"]),
             node["label"].casefold(),
         ))

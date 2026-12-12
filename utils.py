@@ -51,6 +51,46 @@ TOPIC_ORDER = (
     'Deuda y endeudamiento', 'Mercados financieros', 'Ciclo económico', 'Economía internacional',
 )
 TOPICS = {name.casefold(): name for name in TOPIC_ORDER}
+# Los subtemas de cada tema, en el orden de la taxonomía (copia de SUBTEMAS en
+# tools/taxonomia/arbol.py de SeriesScraper; una prueba compara las dos).
+SUBTOPIC_ORDER = {
+    'Actividad y producto': (
+        'PIB y oferta y demanda globales', 'Producto por rama de actividad', 'Ingreso nacional y ahorro',
+        'Actividad mensual', 'Industria', 'Construcción', 'Agro, pesca y energía', 'Comercio y servicios',
+    ),
+    'Precios': (
+        'Precios al consumidor', 'Precios mayoristas y del productor', 'Precios implícitos del PIB',
+        'Precios internacionales de productos básicos', 'Expectativas de inflación',
+    ),
+    'Trabajo e ingresos': ('Mercado de trabajo', 'Empleo registrado', 'Salarios', 'Distribución del ingreso'),
+    'Indicadores empresariales': (
+        'Márgenes empresariales', 'Rentabilidad y costos por sector', 'Balances y demografía de empresas',
+    ),
+    'Sociedad y demografía': ('Pobreza e indigencia', 'Población', 'Condiciones de vida'),
+    'Sector externo': (
+        'Balance de pagos', 'Posición de inversión internacional', 'Inversión extranjera directa',
+        'Reservas internacionales', 'Comercio exterior: totales e índices', 'Exportaciones', 'Importaciones',
+        'Balance cambiario y mercado de cambios', 'Tipo de cambio nominal', 'Tipo de cambio real y competitividad',
+        'Turismo internacional',
+    ),
+    'Dinero y bancos': (
+        'Base monetaria', 'Agregados monetarios y depósitos', 'Préstamos y crédito', 'Tasas de interés',
+        'Balance del BCRA', 'Entidades financieras', 'Indexación', 'Medios de pago',
+    ),
+    'Finanzas públicas': (
+        'Recaudación tributaria', 'Cuenta ahorro-inversión-financiamiento', 'Gasto público consolidado',
+        'Seguridad social y política de ingresos',
+    ),
+    'Deuda y endeudamiento': ('Deuda externa', 'Endeudamiento del sector privado', 'Deuda pública nacional y provincial'),
+    'Mercados financieros': ('Renta variable', 'Renta fija y riesgo país', 'Fondos comunes de inversión', 'Futuros de dólar'),
+    'Ciclo económico': (
+        'Confianza y expectativas', 'Índices de difusión', 'Indicadores compuestos', 'Cronología', 'Producto potencial',
+    ),
+    'Economía internacional': (
+        'Brasil', 'Estados Unidos y tasas internacionales', 'Comparaciones internacionales', 'Commodities',
+        'Tipos de cambio de socios',
+    ),
+}
 # Columnas que el índice agrega con la taxonomía (interfaz congelada del 12/12/2026).
 # Un índice viejo no las trae: se leen como texto vacío y la web anda igual.
 TAXONOMY_COLUMNS = (
@@ -345,6 +385,17 @@ def sort_classification_values(values):
 def sort_topics(values):
     """Los temas en el orden de la taxonomía (TOPIC_ORDER); otros después, y «Sin clasificar» al final."""
     order = {name: position for position, name in enumerate(TOPIC_ORDER)}
+    return sorted(values, key=lambda value: (str(value).casefold() == 'sin clasificar',
+                                             order.get(value, len(order)), str(value).casefold()))
+
+
+def sort_subtopics(values):
+    """Los subtemas en el orden de la taxonomía: por tema (TOPIC_ORDER) y, dentro, como en
+    SUBTOPIC_ORDER; otros después, por nombre, y «Sin clasificar» al final."""
+    order = {}
+    for topic in TOPIC_ORDER:
+        for subtopic in SUBTOPIC_ORDER.get(topic, ()):
+            order.setdefault(subtopic, len(order))
     return sorted(values, key=lambda value: (str(value).casefold() == 'sin clasificar',
                                              order.get(value, len(order)), str(value).casefold()))
 

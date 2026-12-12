@@ -222,11 +222,16 @@ def show(df: pd.DataFrame, cache_key: tuple | None = None, mode: str = "instituc
     .st-key-series_tree div.stButton > button p { color: inherit !important; }
     </style>""")
 
+    # El segundo nivel del árbol por tema es el subtema sólo si el índice lo trae.
+    has_subtopics = mode == "tema" and "Subtema" in df and df["Subtema"].fillna("").astype(str).ne("").any()
+
     def render(path: tuple[str, ...]) -> None:
         children = branches.get(path, {})
         if mode == "tema" and not path:
-            # Los temas, en el orden de la taxonomía (como el selector de Tema y la v2).
+            # Los temas y sus subtemas, en el orden de la taxonomía (como los selectores y la v2).
             ordered = [(label, children[label]) for label in utils.sort_topics(children)]
+        elif mode == "tema" and len(path) == 1 and has_subtopics:
+            ordered = [(label, children[label]) for label in utils.sort_subtopics(children)]
         else:
             ordered = sorted(children.items(), key=lambda item: (-item[1], item[0].casefold()))
         for label, count in ordered:
