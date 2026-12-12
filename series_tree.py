@@ -18,6 +18,10 @@ LEVELS = (
     "Grupo de series 1", "Grupo de series 2",
 )
 SHEET_LEVEL = LEVELS.index("Hoja origen")
+# «Agrupado por tema»: Tema › Subtema › Indicador (Área) › Subáreas › serie. Un índice viejo
+# sin Subtema salta ese nivel (los niveles vacíos se omiten).
+TOPIC_LEVELS = ("Tema", "Subtema", "Área", "Subárea 1", "Subárea 2", "Subárea 3")
+MODES = {"institucion": LEVELS, "tema": TOPIC_LEVELS}
 FISCAL_SHEETS = {
     "SPN": "Sector Público Nacional", "APN": "Administración Pública Nacional",
     "OD": "Organismos descentralizados", "TN": "Tesoro Nacional",
@@ -76,21 +80,23 @@ def _sheet_label(source: str, sheet: str, dataset: str, ancestors: list[str]) ->
     return "" if label.casefold().strip(" .") in {part.casefold().strip(" .") for part in ancestors} else label
 
 
-def series_path(row: pd.Series) -> tuple[str, ...]:
+def series_path(row: pd.Series, mode: str = "institucion") -> tuple[str, ...]:
     """Omite niveles sin información y conserva el orden del inventario."""
-    values = [row.get(column) for column in LEVELS]
-    if "_Productor" not in row.index:
+    levels = MODES[mode]
+    values = [row.get(column) for column in levels]
+    if levels[0] == "_Productor" and "_Productor" not in row.index:
         values[0] = row.get("Institución")
-    return _path_values(values,
-                        row.get("Código fuente"), row.get("Título dataset"))
+    return _path_values(values, row.get("Código fuente"), row.get("Título dataset"), levels)
 
 
-def _path_values(values, source: object = None, dataset: object = None) -> tuple[str, ...]:
+def _path_values(values, source: object = None, dataset: object = None,
+                 levels: tuple[str, ...] = LEVELS) -> tuple[str, ...]:
     parts = [_clean(value) for value in values]
     if not parts[0]:
         parts[0] = "Sin clasificar"
-    parts[SHEET_LEVEL] = _sheet_label(_clean(source), parts[SHEET_LEVEL],
-                                      _clean(dataset), parts[:SHEET_LEVEL]) if parts[SHEET_LEVEL] else ""
+    if levels is LEVELS and parts[SHEET_LEVEL]:
+        parts[SHEET_LEVEL] = _sheet_label(_clean(source), parts[SHEET_LEVEL],
+                                          _clean(dataset), parts[:SHEET_LEVEL])
     return tuple(value for value in parts if value)
 
 
@@ -102,17 +108,18 @@ def _level_values(df: pd.DataFrame, column: str):
     return [""] * len(df)
 
 
-def _paths(df: pd.DataFrame) -> list[tuple[str, ...]]:
-    columns = [_level_values(df, column) for column in LEVELS]
+def _paths(df: pd.DataFrame, mode: str = "institucion") -> list[tuple[str, ...]]:
+    levels = MODES[mode]
+    columns = [_level_values(df, column) for column in levels]
     sources = df["Código fuente"].array if "Código fuente" in df else [""] * len(df)
     datasets = df["Título dataset"].array if "Título dataset" in df else [""] * len(df)
-    return [_path_values(values, source, dataset)
+    return [_path_values(values, source, dataset, levels)
             for *values, source, dataset in zip(*columns, sources, datasets)]
 
 
-def next_groups(df: pd.DataFrame, prefix: tuple[str, ...]) -> list[tuple[str, int]]:
+def next_groups(df: pd.DataFrame, prefix: tuple[str, ...], mode: str = "institucion") -> list[tuple[str, int]]:
     """Cuenta sólo hijos directos del nivel abierto."""
-    return _next_groups(_paths(df), prefix)
+    return _next_groups(_paths(df, mode), prefix)
 
 
 def _next_groups(paths: list[tuple[str, ...]], prefix: tuple[str, ...]) -> list[tuple[str, int]]:
@@ -176,16 +183,17 @@ def _render_rows(rows: pd.DataFrame, path: tuple[str, ...], depth: int) -> None:
 
 
 @st.fragment
-def show(df: pd.DataFrame, cache_key: tuple | None = None) -> None:
+def show(df: pd.DataFrame, cache_key: tuple | None = None, mode: str = "institucion") -> None:
     """Abre ramas en línea y marca las series mediante casillas."""
     if df.empty:
         st.info("No hay series para los filtros actuales.")
         return
     cached = st.session_state.get("series_tree_cache")
-    if cached is not None and cached[0] == cache_key:
+    cache_key = None if cache_key is None else (mode, cache_key)
+    if cached is not None and cache_key is not None and cached[0] == cache_key:
         branches, leaves = cached[1:]
     else:
-        branches, leaves = _build_tree(_paths(df))
+        branches, leaves = _build_tree(_paths(df, mode))
         if cache_key is not None:
             st.session_state["series_tree_cache"] = cache_key, branches, leaves
 

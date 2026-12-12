@@ -60,5 +60,42 @@ class ProductorTests(unittest.TestCase):
         self.assertFalse([c for c in columnas if str(c).startswith('_')])
 
 
+class TemasTests(unittest.TestCase):
+    def test_doce_temas_en_orden_y_nombres_viejos(self):
+        self.assertEqual(len(utils.TOPIC_ORDER), 12)
+        self.assertEqual(utils.TOPIC_ORDER[0], 'Actividad y producto')
+        self.assertEqual(utils.TOPIC_ORDER[-1], 'Economía internacional')
+        self.assertEqual(utils.normalize_topic('Actividad'), 'Actividad y producto')
+        self.assertEqual(utils.normalize_topic('Moneda y sistema financiero'), 'Dinero y bancos')
+        self.assertEqual(utils.normalize_topic('  dinero  y bancos '), 'Dinero y bancos')
+        for tema in utils.TOPIC_ORDER:
+            self.assertEqual(utils.normalize_topic(tema), tema)
+        self.assertEqual(utils.normalize_topic(''), 'Sin clasificar')
+
+    def test_indice_viejo_y_nuevo_quedan_con_los_mismos_temas(self):
+        viejo = indice_prueba.cargar(indice_prueba.indice_viejo())
+        nuevo = indice_prueba.cargar(indice_prueba.indice_nuevo())
+        self.assertEqual(viejo['Tema'].tolist(), nuevo['Tema'].tolist())
+        self.assertEqual(set(nuevo['Tema']), {'Precios', 'Actividad y producto', 'Dinero y bancos'})
+
+    def test_agrupado_por_tema(self):
+        df = indice_prueba.cargar(indice_prueba.indice_nuevo())
+        self.assertEqual(series_path(df.iloc[2], 'tema'),
+                         ('Dinero y bancos', 'Agregados monetarios', 'Agregados monetarios', 'Base monetaria'))
+        self.assertEqual(next_groups(df, (), 'tema'),
+                         [('Dinero y bancos', 2), ('Actividad y producto', 1), ('Precios', 1)])
+        self.assertEqual(next_groups(df, ('Precios',), 'tema'), [('Precios al consumidor', 1)])
+        # Un índice viejo, sin Subtema, salta ese nivel.
+        viejo = indice_prueba.cargar(indice_prueba.indice_viejo())
+        self.assertEqual(series_path(viejo.iloc[0], 'tema'), ('Precios', 'IPC', 'Nacional'))
+
+    def test_filtro_subtema(self):
+        df = indice_prueba.cargar(indice_prueba.indice_nuevo())
+        filtradas = utils.filter_data(df, '', 'Todas', ['Todas'] * 4, 'Todos', 'Todas',
+                                      subtopic_filter='Agregados monetarios')
+        self.assertEqual(len(filtradas), 2)
+        self.assertEqual(len(utils.filter_data(df, '', 'Todas', ['Todas'] * 4, 'Todos', 'Todas')), 4)
+
+
 if __name__ == '__main__':
     unittest.main()

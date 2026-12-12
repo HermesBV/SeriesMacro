@@ -134,6 +134,15 @@ class BuscadorMacroTests(unittest.TestCase):
         self.assertFalse(prueba.exception)
         self.assertTrue(any(b.label == "Limpiar filtros" for b in prueba.button))
 
+    def test_indice_publicado_con_los_temas_nuevos(self):
+        prueba = app()
+        temas = next(s for s in prueba.selectbox if s.key == "s_tema").options
+        self.assertIn("Actividad y producto", temas)
+        self.assertNotIn("Actividad", temas)
+        next(r for r in prueba.radio if r.key == "series_view_mode").set_value("Agrupado por tema").run()
+        self.assertFalse(prueba.exception)
+        self.assertTrue(any("Dinero y bancos" in b.label for b in prueba.button))
+
     def test_base_completa_con_y_sin_series_elegidas(self):
         prueba = app()
         self.assertEqual([b.label for b in prueba.download_button], ["Descargar Base (Completa)"])

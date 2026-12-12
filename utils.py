@@ -41,13 +41,13 @@ CODED_METADATA_COLUMNS = {
     'ID', 'Código fuente', 'Nombre serie', 'Variable', 'Valoración', 'Descripción',
     'Frecuencia', 'Pestaña BD', 'Columna BD', 'Origen', 'Tema dataset', 'Estado', 'Fuente',
 }
-TOPICS = {
-    name.casefold(): name for name in (
-        'Actividad', 'Economía internacional', 'Finanzas públicas',
-        'Mercados financieros', 'Moneda y sistema financiero', 'Precios',
-        'Sector externo', 'Trabajo e ingresos',
-    )
-}
+# Los 12 temas de la taxonomía, en su orden. Un tema sin series no se muestra.
+TOPIC_ORDER = (
+    'Actividad y producto', 'Precios', 'Trabajo e ingresos', 'Indicadores empresariales',
+    'Sociedad y demografía', 'Sector externo', 'Dinero y bancos', 'Finanzas públicas',
+    'Deuda y endeudamiento', 'Mercados financieros', 'Ciclo económico', 'Economía internacional',
+)
+TOPICS = {name.casefold(): name for name in TOPIC_ORDER}
 # Columnas que el índice agrega con la taxonomía (interfaz congelada del 12/12/2026).
 # Un índice viejo no las trae: se leen como texto vacío y la web anda igual.
 TAXONOMY_COLUMNS = (
@@ -56,7 +56,10 @@ TAXONOMY_COLUMNS = (
     'Al día', 'Clave de concepto', 'Repositorios', 'Preferida',
 )
 PRODUCER_COLUMN = '_Productor'
+# Nombres viejos (índices anteriores a la taxonomía de 12 temas) y variantes.
 TOPIC_ALIASES = {
+    'actividad': 'Actividad y producto',
+    'moneda y sistema financiero': 'Dinero y bancos',
     'riesgo país': 'Mercados financieros',
     'salarios': 'Trabajo e ingresos',
     'tipo de cambio': 'Sector externo',
@@ -399,7 +402,8 @@ def _full_database_archive(database_version):
     return output.getvalue()
 
 # --- FUNCIONES DE FILTRADO Y EXPORTACIÓN ---
-def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_filter, freq_filter, valuation_filter="Todas"):
+def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_filter, freq_filter, valuation_filter="Todas",
+                subtopic_filter="Todos"):
     dff = df.copy()
     # «Institución» en la web es el organismo productor (o la institución, si el índice no lo trae).
     producer = PRODUCER_COLUMN if PRODUCER_COLUMN in dff.columns else 'Institución'
@@ -422,6 +426,8 @@ def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_fi
             dff = dff[dff[column] == selected]
     if topic_filter != "Todos":
         dff = dff[dff['Tema'] == topic_filter]
+    if subtopic_filter not in ("Todos", "Todas"):
+        dff = dff[dff['Subtema'] == subtopic_filter]
     if freq_filter != "Todas":
         dff = dff[dff['Frecuencia'] == freq_filter]
     if valuation_filter != "Todas":

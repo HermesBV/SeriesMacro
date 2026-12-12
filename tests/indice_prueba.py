@@ -82,3 +82,51 @@ def cargar(df: pd.DataFrame) -> pd.DataFrame:
     """Lo que la web arma a partir de ese índice (sin filtrar por hojas de la base)."""
     import utils
     return utils._load_coded_metadata(como_excel(df))
+
+
+# Temas viejos → (tema nuevo, subtema) para armar un índice nuevo a partir del publicado.
+SUBTEMA_DE_PRUEBA = {
+    'Actividad': ('Actividad y producto', 'Actividad general'),
+    'Moneda y sistema financiero': ('Dinero y bancos', 'Agregados monetarios'),
+    'Precios': ('Precios', 'Precios al consumidor'),
+    'Sector externo': ('Sector externo', 'Tipo de cambio'),
+    'Trabajo e ingresos': ('Trabajo e ingresos', 'Mercado de trabajo'),
+    'Finanzas públicas': ('Finanzas públicas', 'Recursos y gastos'),
+    'Mercados financieros': ('Mercados financieros', 'Tasas de interés'),
+    'Economía internacional': ('Economía internacional', 'Precios internacionales'),
+}
+
+
+def indice_publicado_con_taxonomia(ruta_indice: str, destino: str, por_fuente: int = 20) -> pd.DataFrame:
+    """Una muestra del índice publicado (`bds/`) con las columnas nuevas, escrita en `destino`.
+
+    Conserva las filas de IIEP (las usan las vistas de Indicadores IIEP) y toma `por_fuente`
+    series de cada código fuente. Marca como copia no preferida la segunda serie de cada fuente.
+    """
+    df = pd.read_excel(ruta_indice, sheet_name='Codificacion', engine='calamine')
+    codigo = df['Código fuente'].astype(str)
+    muestra = pd.concat([df[codigo.str.startswith('iiep')],
+                         df[~codigo.str.startswith('iiep')].groupby('Código fuente').head(por_fuente)])
+    muestra = muestra.reset_index(drop=True)
+    tema = muestra['Tema'].fillna('').astype(str).str.strip()
+    muestra['Tema'] = [SUBTEMA_DE_PRUEBA.get(t, (t, ''))[0] for t in tema]
+    muestra['Subtema'] = [SUBTEMA_DE_PRUEBA.get(t, (t, ''))[1] for t in tema]
+    muestra['Organismo productor'] = muestra['Institución']
+    muestra['Canal'] = ['datos.gob.ar' if c == 'datos.gob.ar' else 'Descarga directa' for c in muestra['Código fuente']]
+    muestra['Transformación'] = 'Nivel'
+    muestra['Tipo de medida'] = 'Índice'
+    muestra['Ajuste'] = ['Desestacionalizada' if i % 3 == 0 else 'Original' for i in range(len(muestra))]
+    muestra['Base de precios'] = 'No aplica'
+    muestra['Moneda'] = ['Dólares' if i % 4 == 0 else 'Moneda nacional' for i in range(len(muestra))]
+    muestra['Escala'] = 'No aplica'
+    muestra['Base del índice'] = ''
+    muestra['Nivel geográfico'] = 'Total país'
+    muestra['Geografía'] = 'Argentina'
+    muestra['Al día'] = ['Sí' if i % 2 == 0 else 'No' for i in range(len(muestra))]
+    muestra['Clave de concepto'] = ''
+    muestra['Repositorios'] = ''
+    segunda = muestra.groupby('Código fuente').cumcount().eq(1) & ~muestra['Código fuente'].astype(str).str.startswith('iiep')
+    muestra['Preferida'] = ['No' if copia else 'Sí' for copia in segunda]
+    with pd.ExcelWriter(destino, engine='openpyxl') as escritor:
+        muestra.to_excel(escritor, sheet_name='Codificacion', index=False)
+    return muestra

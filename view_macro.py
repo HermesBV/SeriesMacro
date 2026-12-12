@@ -12,6 +12,8 @@ import series_tree
 EJE_IZQUIERDO = "Izquierdo"
 EJE_DERECHO = "Derecho"
 TIPOS_GRAFICO = ["Línea", "Área", "Puntos"]
+# Cómo se listan las series del buscador: rótulo → modo del árbol (None: grilla).
+VIEW_MODES = {"Grilla": None, "Agrupado por tema": "tema", "Agrupado por institución": "institucion"}
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
@@ -302,7 +304,13 @@ def _render_descarga_coyuntura():
 def _render_buscador(df_index):
     """Buscador inferior y sincronizacion de seleccion."""
     st.markdown("### Buscador General")
-    col1, col2, col3 = st.columns([2.5, 1, 1])
+    # Subtema: sólo si el índice lo trae (un índice viejo no lo tiene).
+    has_subtopics = df_index["Subtema"].ne("").any() if "Subtema" in df_index else False
+    if has_subtopics:
+        col1, col2, col_subtema, col3 = st.columns([2.5, 1, 1, 1])
+    else:
+        col1, col2, col3 = st.columns([2.5, 1, 1])
+        col_subtema = None
 
     with col1:
         search_text = st.text_input("Buscar", placeholder="ej. PIB, Argentina...", key="s_text")
@@ -311,6 +319,14 @@ def _render_buscador(df_index):
     with col2:
         temas = ["Todos"] + utils.sort_classification_values(df_index["Tema"].dropna().astype(str).unique())
         tema_sel = st.selectbox("Tema", temas, key="s_tema")
+    subtema_sel = "Todos"
+    if col_subtema is not None:
+        topic_rows = df_index if tema_sel == "Todos" else df_index[df_index["Tema"] == tema_sel]
+        subtemas = ["Todos"] + utils.sort_classification_values(v for v in topic_rows["Subtema"].unique() if v)
+        if st.session_state.get("s_subtema", "Todos") not in subtemas:
+            st.session_state["s_subtema"] = "Todos"
+        with col_subtema:
+            subtema_sel = st.selectbox("Subtema", subtemas, key="s_subtema")
     with col3:
         frequency_order = ["Diaria", "Mensual", "Trimestral", "Semestral", "Anual", "Irregular"]
         available_freqs = set(df_index["Frecuencia"].dropna().astype(str))
@@ -346,7 +362,8 @@ def _render_buscador(df_index):
         valuation_sel = st.selectbox("Valoración", valuations, key="s_valoracion")
 
     df_filtered_view = utils.filter_data(
-        df_index, search_text, institution_sel, hierarchy_values, tema_sel, freq_sel, valuation_sel
+        df_index, search_text, institution_sel, hierarchy_values, tema_sel, freq_sel, valuation_sel,
+        subtopic_filter=subtema_sel,
     )
     c_cantidad, c_limpiar = st.columns([4, 1])
     with c_cantidad:
@@ -357,27 +374,32 @@ def _render_buscador(df_index):
     with c_limpiar:
         # Siempre a mano, también sin series elegidas.
         if st.button("Limpiar filtros", width="stretch"):
-            for k in ["s_text", "s_institucion", "s_tema", "s_freq", "s_valoracion",
+            for k in ["s_text", "s_institucion", "s_tema", "s_subtema", "s_freq", "s_valoracion",
                       "s_hierarchy_0", "s_hierarchy_1", "s_hierarchy_2", "s_hierarchy_3"]:
                 st.session_state.pop(k, None)
             st.rerun()
-    st.toggle("Ver Grilla/Agrupado", key="series_grouped_view",
-              help="Desactivado: grilla. Activado: árbol desplegable de series.")
-    if st.session_state.get("series_grouped_view", False):
-        tree_key = (search_text, institution_sel, tuple(hierarchy_values),
-                    tema_sel, freq_sel, valuation_sel, utils._database_version())
-        series_tree.show(df_filtered_view, tree_key)
+    view_mode = st.radio(
+        "Ver", list(VIEW_MODES), key="series_view_mode", horizontal=True,
+        help="Grilla: todas las series en una tabla. Agrupado: un árbol desplegable de series, "
+             "de tema a subtema e indicador, o por la institución que las produce.")
+    if VIEW_MODES.get(view_mode):
+        tree_key = (search_text, institution_sel, tuple(hierarchy_values), tema_sel, subtema_sel,
+                    freq_sel, valuation_sel, utils._database_version())
+        series_tree.show(df_filtered_view, tree_key, VIEW_MODES[view_mode])
         return
     df_filtered_view["Seleccionar"] = df_filtered_view["_Clave"].isin(st.session_state["selected_ids"])
     df_filtered_view["Institución"] = df_filtered_view[producer]
     # Al navegador sólo van las columnas visibles (el índice tiene 38).
     visibles = ["Seleccionar", "Nombre serie", "Detalle", "Unidad", "Valoración", "Frecuencia",
-                "Desde", "Hasta", "Tema", "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3"]
-    df_filtered_view = df_filtered_view[[c for c in visibles if c in df_filtered_view.columns] + ["_Clave"]].copy()
+                "Desde", "Hasta", "Tema", *(["Subtema"] if has_subtopics else []),
+                "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3"]
+    visibles = [c for c in visibles if c in df_filtered_view.columns]
+    df_filtered_view = df_filtered_view[visibles + ["_Clave"]].copy()
     if "Unidad" in df_filtered_view.columns:
         df_filtered_view["Unidad"] = df_filtered_view["Unidad"].fillna("")
 
-    stable_key = f"editor_v5_{search_text}_{institution_sel}_{hierarchy_values}_{tema_sel}_{freq_sel}_{valuation_sel}"
+    stable_key = (f"editor_v5_{search_text}_{institution_sel}_{hierarchy_values}_{tema_sel}_{subtema_sel}"
+                  f"_{freq_sel}_{valuation_sel}")
 
     edited_df = st.data_editor(
         df_filtered_view,
@@ -395,16 +417,11 @@ def _render_buscador(df_index):
             "Subárea 2": st.column_config.TextColumn("Subárea 2", width="medium"),
             "Subárea 3": st.column_config.TextColumn("Subárea 3", width="medium"),
             "Tema": st.column_config.TextColumn("Tema", width="small"),
+            "Subtema": st.column_config.TextColumn("Subtema", width="medium"),
             "Frecuencia": st.column_config.TextColumn("Frecuencia", width="small"),
         },
-        column_order=[
-            "Seleccionar", "Nombre serie", "Detalle", "Unidad", "Valoración", "Frecuencia",
-            "Desde", "Hasta", "Tema", "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3",
-        ],
-        disabled=[
-            "Nombre serie", "Detalle", "Unidad", "Desde", "Hasta", "Valoración",
-            "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3", "Tema", "Frecuencia", "ID",
-        ],
+        column_order=visibles,
+        disabled=[c for c in visibles if c != "Seleccionar"],
         hide_index=True,
         width="stretch",
         height=520,

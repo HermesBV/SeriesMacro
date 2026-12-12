@@ -23,7 +23,7 @@ class MapaDatosTests(unittest.TestCase):
         self.assertNotIn('class="tree-name">Ingresos</span><span class="tree-count">2 series</span><span class="tree-expand"', html)
 
     def test_temas_existentes_absorben_variantes(self):
-        self.assertEqual(len(TOPICS), 8)
+        self.assertEqual(len(TOPICS), 12)
         self.assertEqual(normalize_topic("Trabajo"), "Trabajo e ingresos")
         self.assertEqual(normalize_topic("Salarios"), "Trabajo e ingresos")
         self.assertEqual(normalize_topic("Riesgo país"), "Mercados financieros")
