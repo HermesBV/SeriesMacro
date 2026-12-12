@@ -102,6 +102,20 @@ class FlujosTaxonomiaTests(unittest.TestCase):
         self.assertIn("Más filtros", [e.label for e in prueba.expander])
         self.assertEqual(self.selector(prueba, "s_car_ajuste").value, "Desestacionalizada")
 
+    def test_celular_filtros_de_a_dos_y_ficha_en_una_columna(self):
+        import view_macro
+        prueba = self.app()
+        estilos = " ".join(str(h.proto.body) for h in prueba.get("html"))
+        self.assertIn(".st-key-filtros_buscador", estilos)
+        self.assertIn("@media (max-width: 640px)", view_macro.FILTROS_CELULAR_CSS)
+        self.assertIn("calc(50% - 0.25rem)", view_macro.FILTROS_CELULAR_CSS)
+        claves = {s.key for s in prueba.selectbox}
+        self.assertTrue({"s_tema", "s_freq", "s_institucion", "s_hierarchy_0"} <= claves)
+        prueba.session_state["selected_ids"] = {"iiep::itcrb-eeuu-empalmado-importacion-m"}
+        prueba.run()
+        ficha = " ".join(str(h.proto.body) for h in prueba.get("html") if "ficha-serie" in str(h.proto.body))
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", ficha)
+
     def test_ficha_de_las_series_elegidas(self):
         prueba = self.app()
         prueba.session_state["selected_ids"] = {"iiep::itcrb-eeuu-empalmado-importacion-m"}

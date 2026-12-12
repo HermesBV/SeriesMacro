@@ -314,6 +314,12 @@ def _render_fichas(selected_rows_global, df_index):
         .ficha-serie dt {color: #555;} .ficha-serie dd {margin: 0;}
         .ficha-serie ul {margin: 0; padding-left: 1.1rem;}
         .ficha-serie li, .ficha-serie dd, .ficha-serie dt {font-size: 0.85rem; line-height: 1.35;}
+        @media (max-width: 640px) {
+            /* En el celular, una sola columna: la etiqueta arriba y el valor debajo. */
+            .ficha-serie dl {grid-template-columns: minmax(0, 1fr); gap: 0;}
+            .ficha-serie dt {font-weight: 600; margin-top: 0.35rem;}
+            .ficha-serie dd {overflow-wrap: anywhere;}
+        }
         </style>""" + "".join(bloques))
 
 
@@ -400,6 +406,28 @@ def _render_descarga_coyuntura():
     )
 
 
+# En el celular (≤ 640 px) Streamlit apila cada columna en su renglón: los filtros ocupaban la primera
+# pantalla entera. Acá van de a dos por renglón (el buscador, entero) y las columnas vacías no ocupan
+# lugar. En escritorio no cambia nada. Mismo recurso que el encabezado de main.py.
+FILTROS_CELULAR_CSS = """<style>
+@media (max-width: 640px) {
+    .st-key-filtros_buscador [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important; gap: 0.25rem 0.5rem !important;
+    }
+    .st-key-filtros_buscador [data-testid="stColumn"] {
+        flex: 1 1 calc(50% - 0.25rem) !important; min-width: calc(50% - 0.25rem) !important;
+        width: auto !important;
+    }
+    .st-key-filtros_buscador [data-testid="stColumn"]:has(.st-key-s_text) {
+        flex-basis: 100% !important; min-width: 100% !important;
+    }
+    .st-key-filtros_buscador [data-testid="stColumn"]:not(:has([data-testid="stElementContainer"])) {
+        display: none !important;
+    }
+}
+</style>"""
+
+
 def _characteristic_key(column):
     return "s_car_" + re.sub(r"\W+", "_", column.casefold())
 
@@ -407,94 +435,97 @@ def _characteristic_key(column):
 def _render_buscador(df_index):
     """Buscador inferior y sincronizacion de seleccion."""
     st.markdown("### Buscador General")
-    # Subtema: sólo si el índice lo trae (un índice viejo no lo tiene).
-    has_subtopics = df_index["Subtema"].ne("").any() if "Subtema" in df_index else False
-    if has_subtopics:
-        col1, col2, col_subtema, col3 = st.columns([2.5, 1, 1, 1])
-    else:
-        col1, col2, col3 = st.columns([2.5, 1, 1])
-        col_subtema = None
+    st.html(FILTROS_CELULAR_CSS)
+    # Los filtros, en un contenedor con clave: en el celular van de a dos por renglón (CSS de arriba).
+    with st.container(key="filtros_buscador"):
+        # Subtema: sólo si el índice lo trae (un índice viejo no lo tiene).
+        has_subtopics = df_index["Subtema"].ne("").any() if "Subtema" in df_index else False
+        if has_subtopics:
+            col1, col2, col_subtema, col3 = st.columns([2.5, 1, 1, 1])
+        else:
+            col1, col2, col3 = st.columns([2.5, 1, 1])
+            col_subtema = None
 
-    with col1:
-        search_text = st.text_input("Buscar", placeholder="ej. PIB, Argentina...", key="s_text")
-        if utils.pide_coyuntura(search_text):
-            _render_descarga_coyuntura()
-    with col2:
-        temas = ["Todos"] + utils.sort_topics(df_index["Tema"].dropna().astype(str).unique())
-        tema_sel = st.selectbox("Tema", temas, key="s_tema")
-    subtema_sel = "Todos"
-    if col_subtema is not None:
-        topic_rows = df_index if tema_sel == "Todos" else df_index[df_index["Tema"] == tema_sel]
-        subtemas = ["Todos"] + utils.sort_subtopics(v for v in topic_rows["Subtema"].unique() if v)
-        if st.session_state.get("s_subtema", "Todos") not in subtemas:
-            st.session_state["s_subtema"] = "Todos"
-        with col_subtema:
-            subtema_sel = st.selectbox("Subtema", subtemas, key="s_subtema")
-    with col3:
-        frequency_order = ["Diaria", "Mensual", "Trimestral", "Semestral", "Anual", "Irregular"]
-        available_freqs = set(df_index["Frecuencia"].dropna().astype(str))
-        freqs = ["Todas"] + [value for value in frequency_order if value in available_freqs]
-        freqs += sorted(available_freqs.difference(frequency_order))
-        freq_sel = st.selectbox("Frecuencia", freqs, key="s_freq")
+        with col1:
+            search_text = st.text_input("Buscar", placeholder="ej. PIB, Argentina...", key="s_text")
+            if utils.pide_coyuntura(search_text):
+                _render_descarga_coyuntura()
+        with col2:
+            temas = ["Todos"] + utils.sort_topics(df_index["Tema"].dropna().astype(str).unique())
+            tema_sel = st.selectbox("Tema", temas, key="s_tema")
+        subtema_sel = "Todos"
+        if col_subtema is not None:
+            topic_rows = df_index if tema_sel == "Todos" else df_index[df_index["Tema"] == tema_sel]
+            subtemas = ["Todos"] + utils.sort_subtopics(v for v in topic_rows["Subtema"].unique() if v)
+            if st.session_state.get("s_subtema", "Todos") not in subtemas:
+                st.session_state["s_subtema"] = "Todos"
+            with col_subtema:
+                subtema_sel = st.selectbox("Subtema", subtemas, key="s_subtema")
+        with col3:
+            frequency_order = ["Diaria", "Mensual", "Trimestral", "Semestral", "Anual", "Irregular"]
+            available_freqs = set(df_index["Frecuencia"].dropna().astype(str))
+            freqs = ["Todas"] + [value for value in frequency_order if value in available_freqs]
+            freqs += sorted(available_freqs.difference(frequency_order))
+            freq_sel = st.selectbox("Frecuencia", freqs, key="s_freq")
 
-    # «Institución» muestra y filtra el organismo productor (o la institución, si el índice no lo trae).
-    producer = utils.PRODUCER_COLUMN
-    institutions = ["Todas"] + utils.sort_classification_values(df_index[producer].dropna().unique())
-    institution_col, *level_cols = st.columns(5)
-    with institution_col:
-        institution_sel = st.selectbox("Institución", institutions, key="s_institucion")
-    # Cada nivel ofrece sólo lo que existe bajo la institución, el tema, el subtema y los niveles anteriores.
-    parent_rows = df_index
-    if institution_sel != "Todas":
-        parent_rows = parent_rows[parent_rows[producer] == institution_sel]
-    if tema_sel != "Todos":
-        parent_rows = parent_rows[parent_rows["Tema"] == tema_sel]
-    if subtema_sel != "Todos":
-        parent_rows = parent_rows[parent_rows["Subtema"] == subtema_sel]
-    hierarchy_values = []
-    for level, (column, level_col) in enumerate(zip(HIERARCHY_COLUMNS, level_cols)):
-        values = ["Todas"] + utils.sort_classification_values(
-            v for v in parent_rows[column].dropna().astype(str).str.strip().unique() if v
-        )
-        key = f"s_hierarchy_{level}"
-        if key in st.session_state and st.session_state[key] not in values:
-            st.session_state[key] = "Todas"
-        with level_col:
-            selected = st.selectbox(LEVEL_LABELS[column], values, key=key)
-        hierarchy_values.append(selected)
-        if selected != "Todas":
-            parent_rows = parent_rows[parent_rows[column] == selected]
-    # Las características que tengan valores en el índice (uno viejo no trae ninguna), plegadas en
-    # «Más filtros» para que en el celular se vean resultados en la primera pantalla. «Valoración» ya no
-    # es filtro: lo reemplaza «Base de precios» (la columna sigue en la descarga).
-    valuation_sel = "Todas"
-    characteristics = [c for c in utils.CHARACTERISTIC_FILTERS if c in df_index and df_index[c].ne("").any()]
-    characteristic_values = {}
-    if characteristics:
-        # El rótulo no cambia: si cambiara, Streamlit lo cerraría al elegir un valor.
-        with st.expander("Más filtros", expanded=False):
-            characteristic_cols = st.columns(len(characteristics))
-            for column, column_col in zip(characteristics, characteristic_cols):
-                options = ["Todas"] + utils.sort_classification_values(v for v in df_index[column].unique() if v)
-                key = _characteristic_key(column)
-                if st.session_state.get(key, "Todas") not in options:
-                    st.session_state[key] = "Todas"
-                with column_col:
-                    characteristic_values[column] = st.selectbox(column, options, key=key)
-    has_up_to_date = "Al día" in df_index and df_index["Al día"].ne("").any()
-    has_duplicates = bool(df_index[utils.COPY_COLUMN].any()) if utils.COPY_COLUMN in df_index else False
-    only_up_to_date = hide_duplicates = False
-    if has_up_to_date or has_duplicates:
-        check_cols = st.columns(4)
-        if has_up_to_date:
-            with check_cols[0]:
-                only_up_to_date = st.checkbox("Solo al día", key="s_al_dia",
-                                              help="Sólo las series con datos al día según su calendario de publicación.")
-        if has_duplicates:
-            with check_cols[1]:
-                hide_duplicates = st.checkbox(
-                    "Ocultar duplicados de repositorio", value=True, key="s_ocultar_duplicados",
-                    help="Una misma serie publicada en otro repositorio se muestra una sola vez.")
+        # «Institución» muestra y filtra el organismo productor (o la institución, si el índice no lo trae).
+        producer = utils.PRODUCER_COLUMN
+        institutions = ["Todas"] + utils.sort_classification_values(df_index[producer].dropna().unique())
+        institution_col, *level_cols = st.columns(5)
+        with institution_col:
+            institution_sel = st.selectbox("Institución", institutions, key="s_institucion")
+        # Cada nivel ofrece sólo lo que existe bajo la institución, el tema, el subtema y los niveles anteriores.
+        parent_rows = df_index
+        if institution_sel != "Todas":
+            parent_rows = parent_rows[parent_rows[producer] == institution_sel]
+        if tema_sel != "Todos":
+            parent_rows = parent_rows[parent_rows["Tema"] == tema_sel]
+        if subtema_sel != "Todos":
+            parent_rows = parent_rows[parent_rows["Subtema"] == subtema_sel]
+        hierarchy_values = []
+        for level, (column, level_col) in enumerate(zip(HIERARCHY_COLUMNS, level_cols)):
+            values = ["Todas"] + utils.sort_classification_values(
+                v for v in parent_rows[column].dropna().astype(str).str.strip().unique() if v
+            )
+            key = f"s_hierarchy_{level}"
+            if key in st.session_state and st.session_state[key] not in values:
+                st.session_state[key] = "Todas"
+            with level_col:
+                selected = st.selectbox(LEVEL_LABELS[column], values, key=key)
+            hierarchy_values.append(selected)
+            if selected != "Todas":
+                parent_rows = parent_rows[parent_rows[column] == selected]
+        # Las características que tengan valores en el índice (uno viejo no trae ninguna), plegadas en
+        # «Más filtros» para que en el celular se vean resultados en la primera pantalla. «Valoración» ya no
+        # es filtro: lo reemplaza «Base de precios» (la columna sigue en la descarga).
+        valuation_sel = "Todas"
+        characteristics = [c for c in utils.CHARACTERISTIC_FILTERS if c in df_index and df_index[c].ne("").any()]
+        characteristic_values = {}
+        if characteristics:
+            # El rótulo no cambia: si cambiara, Streamlit lo cerraría al elegir un valor.
+            with st.expander("Más filtros", expanded=False):
+                characteristic_cols = st.columns(len(characteristics))
+                for column, column_col in zip(characteristics, characteristic_cols):
+                    options = ["Todas"] + utils.sort_classification_values(v for v in df_index[column].unique() if v)
+                    key = _characteristic_key(column)
+                    if st.session_state.get(key, "Todas") not in options:
+                        st.session_state[key] = "Todas"
+                    with column_col:
+                        characteristic_values[column] = st.selectbox(column, options, key=key)
+        has_up_to_date = "Al día" in df_index and df_index["Al día"].ne("").any()
+        has_duplicates = bool(df_index[utils.COPY_COLUMN].any()) if utils.COPY_COLUMN in df_index else False
+        only_up_to_date = hide_duplicates = False
+        if has_up_to_date or has_duplicates:
+            check_cols = st.columns(4)
+            if has_up_to_date:
+                with check_cols[0]:
+                    only_up_to_date = st.checkbox("Solo al día", key="s_al_dia",
+                                                  help="Sólo las series con datos al día según su calendario de publicación.")
+            if has_duplicates:
+                with check_cols[1]:
+                    hide_duplicates = st.checkbox(
+                        "Ocultar duplicados de repositorio", value=True, key="s_ocultar_duplicados",
+                        help="Una misma serie publicada en otro repositorio se muestra una sola vez.")
 
     df_filtered_view = utils.filter_data(
         df_index, search_text, institution_sel, hierarchy_values, tema_sel, freq_sel, valuation_sel,
