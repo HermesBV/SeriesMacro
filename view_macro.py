@@ -233,18 +233,31 @@ def _copy_origin(row):
 
 
 def _copy_line(row):
-    """Una copia en palabras: título, origen, frecuencia y período, y si es la preferida."""
+    """Una copia en palabras: título, origen, frecuencia y período (sin la marca de preferida)."""
     start, end = str(row.get("Desde") or ""), str(row.get("Hasta") or "")
     period = f"{start} a {end}" if start and end and start != end else start or end
     parts = [str(row.get("Nombre serie") or ""), _copy_origin(row), str(row.get("Frecuencia") or ""), period]
-    line = " · ".join(p for p in parts if p)
-    return line + (" (preferida)" if row.get("Preferida") == "Sí" else "")
+    return " · ".join(p for p in parts if p)
+
+
+def _distinguish(rows):
+    """Los renglones de las copias; si dos se leen igual, se les suma la hoja de origen y, si aún
+    empatan, el ID (como la v2). La preferida lleva «(preferida)» al final."""
+    lines = [_copy_line(row) for row in rows]
+    for extra in (lambda row: series_tree._clean(row.get("Hoja origen")),
+                  lambda row: f"ID {series_tree._clean(row.get('ID'))}"):
+        repeated = {line for line in lines if lines.count(line) > 1}
+        if not repeated:
+            break
+        lines = [f"{line} · {extra(row)}" if line in repeated and extra(row) and extra(row) not in line else line
+                 for line, row in zip(lines, rows)]
+    return [line + (" (preferida)" if row.get("Preferida") == "Sí" else "") for line, row in zip(lines, rows)]
 
 
 def repositorios(valor, df_index, por_clave=None):
     """Las otras copias de una serie («Código fuente|ID; …») que se publican en la web, cada una en
     palabras. Las que la web no publica (excluidas o en pausa) no se listan."""
-    lineas = []
+    filas = []
     if valor:
         if por_clave is None and "_Clave" in df_index:
             por_clave = df_index.set_index("_Clave", drop=False)
@@ -254,8 +267,8 @@ def repositorios(valor, df_index, por_clave=None):
             fila = por_clave.loc[clave]
             if isinstance(fila, pd.DataFrame):
                 fila = fila.iloc[0]
-            lineas.append(_copy_line(fila))
-    return lineas
+            filas.append(fila)
+    return _distinguish(filas)
 
 
 def ficha_series(rows, df_index):

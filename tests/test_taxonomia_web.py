@@ -185,6 +185,28 @@ class CaracteristicasTests(unittest.TestCase):
                           'Sin clasificar'])
 
 
+class CopiasQueSeLeenIgualTests(unittest.TestCase):
+    def test_se_distinguen_por_la_hoja_y_si_no_por_el_id(self):
+        df = indice_prueba.indice_nuevo()
+        copia = df[df['ID'].eq('143.3_NO_PR_2004_A_21')].iloc[0].to_dict()
+        otra = {**copia, 'ID': '148.3_OTRA', 'Columna BD': 'bm3'}
+        copia['Hoja origen'], otra['Hoja origen'] = '4.1.1 IPC NG', '4.1.6 IPC Categorias'
+        copia['Título dataset'] = otra['Título dataset'] = 'IPC. Base diciembre 2016.'
+        df = df[df['ID'].ne('143.3_NO_PR_2004_A_21')]
+        df = indice_prueba.pd.concat([df, indice_prueba.pd.DataFrame([copia, otra])], ignore_index=True)
+        df.loc[df['ID'].eq('bm-d'), 'Repositorios'] = 'datos.gob.ar|143.3_NO_PR_2004_A_21; datos.gob.ar|148.3_OTRA'
+        df = indice_prueba.cargar(df)
+        ficha, = view_macro.ficha_series(df[df['ID'].eq('bm-d')], df)
+        self.assertEqual(ficha['repositorios'], [
+            'Base monetaria · datos.gob.ar · IPC. Base diciembre 2016. · Diaria · 2017-01 a 2026-10 · 4.1.1 IPC NG',
+            'Base monetaria · datos.gob.ar · IPC. Base diciembre 2016. · Diaria · 2017-01 a 2026-10 · 4.1.6 IPC Categorias'])
+        df.loc[df['ID'].eq('148.3_OTRA'), 'Hoja origen'] = '4.1.1 IPC NG'
+        ficha, = view_macro.ficha_series(df[df['ID'].eq('bm-d')], df)
+        self.assertEqual(ficha['repositorios'], [
+            'Base monetaria · datos.gob.ar · IPC. Base diciembre 2016. · Diaria · 2017-01 a 2026-10 · 4.1.1 IPC NG · ID 143.3_NO_PR_2004_A_21',
+            'Base monetaria · datos.gob.ar · IPC. Base diciembre 2016. · Diaria · 2017-01 a 2026-10 · 4.1.1 IPC NG · ID 148.3_OTRA'])
+
+
 class RevisionVisualTests(unittest.TestCase):
     def setUp(self):
         self.nuevo = indice_prueba.cargar(indice_prueba.indice_nuevo())
