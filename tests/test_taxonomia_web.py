@@ -178,3 +178,21 @@ class CaracteristicasTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TemasDelScraperTests(unittest.TestCase):
+    """Los temas de la web son los del árbol de SeriesScraper (tools/taxonomia/arbol.py), en orden."""
+
+    def test_temas_iguales_a_los_del_arbol(self):
+        import re
+        from pathlib import Path
+        import os
+        raiz = Path(os.environ.get("SERIESSCRAPER_DIR") or Path(__file__).resolve().parents[2] / "SeriesScraper")
+        arbol = raiz / "tools" / "taxonomia" / "arbol.py"
+        if not arbol.is_file():
+            self.skipTest("sin SeriesScraper al lado (SERIESSCRAPER_DIR)")
+        bloque = re.search(r"^TEMAS = \((.*?)^\)", arbol.read_text(encoding="utf-8"), re.M | re.S)
+        if bloque is None:
+            self.skipTest("el SeriesScraper de al lado todavía no tiene el árbol de doce temas")
+        import utils
+        self.assertEqual(tuple(re.findall(r'"([^"]+)"', bloque.group(1))), tuple(utils.TOPIC_ORDER))
