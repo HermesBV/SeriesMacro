@@ -137,6 +137,7 @@ class CaracteristicasTests(unittest.TestCase):
         self.assertEqual(caracteristicas['Subtema'], 'Agregados monetarios')
         self.assertEqual(caracteristicas['Al día'], 'Sí')
         self.assertNotIn('Preferida', caracteristicas)
+        self.assertNotIn('Escala', dict(view_macro.ficha_series(self.nuevo[self.nuevo['ID'].eq('ipc-m')], self.nuevo)[0]['caracteristicas']))
         self.assertNotIn('Clave de concepto', caracteristicas)
         self.assertEqual(ficha['repositorios'], ['Base monetaria (datos.gob.ar)'])
         self.assertEqual(view_macro.ficha_series(self.viejo, self.viejo), [])
@@ -149,7 +150,16 @@ class CaracteristicasTests(unittest.TestCase):
         self.assertNotIn('Indicadores empresariales', nodos['label'].tolist())   # tema vacío
         viejos = hierarchy_nodes(self.viejo, TOPIC_LEVELS)
         self.assertEqual(viejos.loc[viejos['level'].eq(1), 'label'].tolist(), ['EMAE', 'Agregados monetarios', 'IPC'])
-        self.assertIn('tree-name">Dinero y bancos', _branch_html(nodos, accents=10))
+        html = _branch_html(nodos, topics=True)
+        # Raíces en el orden de la taxonomía, no por cantidad.
+        self.assertLess(html.index('tree-name">Actividad y producto'), html.index('tree-name">Precios'))
+        self.assertLess(html.index('tree-name">Precios'), html.index('tree-name">Dinero y bancos'))
+
+    def test_temas_en_el_orden_de_la_taxonomia(self):
+        self.assertEqual(utils.sort_topics(['Sin clasificar', 'Precios', 'Economía internacional',
+                                            'Actividad y producto', 'Dinero y bancos']),
+                         ['Actividad y producto', 'Precios', 'Dinero y bancos', 'Economía internacional',
+                          'Sin clasificar'])
 
 
 if __name__ == '__main__':

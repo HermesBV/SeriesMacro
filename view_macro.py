@@ -247,7 +247,8 @@ def ficha_series(rows, df_index):
     por_clave = df_index.set_index("_Clave", drop=False) if con_repos and "_Clave" in df_index else None
     for _, row in rows.iterrows():
         caracteristicas = [(c, str(row.get(c, "") or "")) for c in ("Tema", "Subtema", *utils.CHARACTERISTIC_COLUMNS)]
-        caracteristicas = [(c, v) for c, v in caracteristicas if v and v.casefold() != "nan"]
+        # «No aplica» no dice nada de la serie: no se muestra.
+        caracteristicas = [(c, v) for c, v in caracteristicas if v and v.casefold() not in ("nan", "no aplica")]
         repos = repositorios(row.get("Repositorios", ""), df_index, por_clave) if con_repos else []
         if any(c not in ("Tema",) for c, _ in caracteristicas) or repos:
             fichas.append({"id": str(row["_Clave"]), "nombre": str(row.get("Nombre serie", "")),
@@ -382,7 +383,7 @@ def _render_buscador(df_index):
         if utils.pide_coyuntura(search_text):
             _render_descarga_coyuntura()
     with col2:
-        temas = ["Todos"] + utils.sort_classification_values(df_index["Tema"].dropna().astype(str).unique())
+        temas = ["Todos"] + utils.sort_topics(df_index["Tema"].dropna().astype(str).unique())
         tema_sel = st.selectbox("Tema", temas, key="s_tema")
     subtema_sel = "Todos"
     if col_subtema is not None:

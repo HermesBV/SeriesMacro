@@ -297,6 +297,13 @@ def sort_classification_values(values):
     return sorted(values, key=lambda value: (str(value).casefold() == 'sin clasificar', str(value).casefold()))
 
 
+def sort_topics(values):
+    """Los temas en el orden de la taxonomía (TOPIC_ORDER); otros después, y «Sin clasificar» al final."""
+    order = {name: position for position, name in enumerate(TOPIC_ORDER)}
+    return sorted(values, key=lambda value: (str(value).casefold() == 'sin clasificar',
+                                             order.get(value, len(order)), str(value).casefold()))
+
+
 @st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_sheet_names(database_version):
     with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file:

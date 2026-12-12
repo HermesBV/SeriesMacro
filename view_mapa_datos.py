@@ -9,6 +9,8 @@ import math
 import pandas as pd
 import streamlit as st
 
+from utils import TOPIC_ORDER, sort_topics
+
 
 # El árbol «por institución» agrupa por organismo productor (utils.PRODUCER_COLUMN); un
 # índice viejo sin esa columna cae en «Institución».
@@ -18,7 +20,16 @@ TOPIC_LEVELS = ("Tema", "Subtema", "Área")
 COLORS = (
     "#0B6E69", "#C2410C", "#3774AC", "#6E52A3", "#A3445F",
     "#9A6B12", "#237347", "#8A5A44", "#4D6F91", "#66757F",
+    "#2F7F8F", "#7A5C99",
 )
+UNCLASSIFIED_COLOR = "#5F6B73"
+
+
+def topic_color(topic: str) -> str:
+    """Cada tema tiene su color, el mismo en la burbuja y en el árbol."""
+    if topic in TOPIC_ORDER:
+        return COLORS[TOPIC_ORDER.index(topic) % len(COLORS)]
+    return UNCLASSIFIED_COLOR
 NODE_SEP = "\x1f"
 
 
@@ -88,7 +99,7 @@ def _bubble_html(counts: pd.DataFrame) -> str:
     for number, item in counts.reset_index(drop=True).iterrows():
         series = int(item["Series"])
         scale = 0.58 + 0.42 * math.sqrt(series / max_count)
-        color = "#5F6B73" if str(item["Tema"]).casefold() == "sin clasificar" else COLORS[number % len(COLORS)]
+        color = topic_color(str(item["Tema"]))
         theme = escape(str(item["Tema"]))
         amount = f"{series:,}".replace(",", ".")
         bubbles.append(
@@ -124,7 +135,7 @@ def _bubble_html(counts: pd.DataFrame) -> str:
     </style><div class="topic-bubbles">""" + "".join(bubbles) + "</div>"
 
 
-def _branch_html(nodes: pd.DataFrame, accents: int = 4) -> str:
+def _branch_html(nodes: pd.DataFrame, topics: bool = False) -> str:
     """Árbol expandible; instituciones y áreas aparecen desde el inicio."""
     children: dict[str, list[dict]] = {}
     for node in nodes.to_dict("records"):
@@ -153,9 +164,16 @@ def _branch_html(nodes: pd.DataFrame, accents: int = 4) -> str:
     institutions = sorted(children.get("", []), key=lambda node: (
         node["label"].casefold() == "sin clasificar", -int(node["count"]), node["label"].casefold()
     ))
+    if topics:
+        # Por tema: en el orden de la taxonomía y con el color de su burbuja.
+        by_label = {node["label"]: node for node in institutions}
+        institutions = [by_label[label] for label in sort_topics(by_label)]
+        accents = [topic_color(node["label"]) for node in institutions]
+    else:
+        accents = [COLORS[i % 4] for i in range(len(institutions))]
     roots = "".join(
-        f'<div class="tree-institution" style="--tree-accent:{COLORS[i % accents]}">{render(node)}</div>'
-        for i, node in enumerate(institutions)
+        f'<div class="tree-institution" style="--tree-accent:{accent}">{render(node)}</div>'
+        for node, accent in zip(institutions, accents)
     )
     return """<style>
     .classification-tree {
@@ -209,7 +227,7 @@ def show(df: pd.DataFrame) -> None:
         counts = topic_counts(df)
         st.html(_bubble_html(counts))
         # Debajo, el árbol Tema › Subtema › Indicador, con el color de la burbuja de cada tema.
-        st.html(_branch_html(hierarchy_nodes(df, TOPIC_LEVELS), accents=len(COLORS)))
+        st.html(_branch_html(hierarchy_nodes(df, TOPIC_LEVELS), topics=True))
     else:
         nodes = hierarchy_nodes(df)
         st.html(_branch_html(nodes))
