@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
 import os
 import base64
 import io
@@ -56,6 +57,18 @@ TAXONOMY_COLUMNS = (
     'Al día', 'Clave de concepto', 'Repositorios', 'Preferida',
 )
 PRODUCER_COLUMN = '_Productor'
+# Características que se muestran en la ficha de una serie, con su etiqueta, y las que se filtran.
+CHARACTERISTIC_COLUMNS = (
+    'Organismo productor', 'Canal', 'Transformación', 'Tipo de medida', 'Ajuste', 'Base de precios',
+    'Moneda', 'Escala', 'Base del índice', 'Nivel geográfico', 'Geografía', 'Al día',
+)
+CHARACTERISTIC_FILTERS = ('Transformación', 'Ajuste', 'Base de precios', 'Moneda', 'Geografía')
+# El buscador mira estos campos (precalculados en minúsculas en SEARCH_COLUMN al cargar el índice).
+SEARCH_COLUMN = '_Busqueda'
+SEARCH_COLUMNS = (
+    'Nombre serie', 'Detalle', 'Institución', PRODUCER_COLUMN, 'Área', 'Subárea 1', 'Subárea 2',
+    'Subárea 3', 'Tema', 'Subtema', *[c for c in CHARACTERISTIC_COLUMNS if c != 'Al día'],
+)
 # Nombres viejos (índices anteriores a la taxonomía de 12 temas) y variantes.
 TOPIC_ALIASES = {
     'actividad': 'Actividad y producto',
@@ -186,6 +199,7 @@ def _load_coded_metadata(excel_file):
     suffix = ' · ID: ' + df['ID'].astype(str).str.strip()
     df.loc[ambiguous, 'Detalle'] = df.loc[ambiguous, 'Detalle'] + suffix.loc[ambiguous]
     df['_Clave'] = df['Código fuente'].astype(str).str.strip() + '::' + df['ID'].astype(str).str.strip()
+    df[SEARCH_COLUMN] = _search_text(df)
     return df
 
 
@@ -402,37 +416,56 @@ def _full_database_archive(database_version):
     return output.getvalue()
 
 # --- FUNCIONES DE FILTRADO Y EXPORTACIÓN ---
+def _search_text(df):
+    """Texto en el que busca el buscador, en minúsculas: título, detalle, clasificación y características."""
+    columns = [c for c in SEARCH_COLUMNS if c in df.columns]
+    if not columns:
+        return pd.Series('', index=df.index)
+    text = df[columns[0]].fillna('').astype(str)
+    for column in columns[1:]:
+        text = text + '\n' + df[column].fillna('').astype(str)
+    return text.str.casefold()
+
+
 def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_filter, freq_filter, valuation_filter="Todas",
-                subtopic_filter="Todos"):
-    dff = df.copy()
+                subtopic_filter="Todos", characteristic_filters=None, only_up_to_date=False, hide_duplicates=False):
+    """Filtra el índice con los selectores del buscador.
+
+    `characteristic_filters` es {columna: valor} («Todas» no filtra). `only_up_to_date` deja las de
+    `Al día` = «Sí»; `hide_duplicates` saca las copias de repositorio (`Preferida` = «No»). Con un
+    índice viejo esas columnas están vacías: «Solo al día» no deja ninguna y no se oculta nada.
+    """
     # «Institución» en la web es el organismo productor (o la institución, si el índice no lo trae).
-    producer = PRODUCER_COLUMN if PRODUCER_COLUMN in dff.columns else 'Institución'
-    if search_text:
-        mask = (
-            dff['Nombre serie'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff['Detalle'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff['Institución'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff[producer].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff['Área'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff['Subárea 1'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff['Subárea 2'].astype(str).str.contains(search_text, case=False, na=False, regex=False) |
-            dff['Subárea 3'].astype(str).str.contains(search_text, case=False, na=False, regex=False)
-        )
-        dff = dff[mask]
+    producer = PRODUCER_COLUMN if PRODUCER_COLUMN in df.columns else 'Institución'
+    mask = pd.Series(True, index=df.index)
     if institution_filter != "Todas":
-        dff = dff[dff[producer] == institution_filter]
+        mask &= df[producer] == institution_filter
     for column, selected in zip(['Área', 'Subárea 1', 'Subárea 2', 'Subárea 3'], hierarchy_filters):
         if selected != 'Todas':
-            dff = dff[dff[column] == selected]
+            mask &= df[column] == selected
     if topic_filter != "Todos":
-        dff = dff[dff['Tema'] == topic_filter]
+        mask &= df['Tema'] == topic_filter
     if subtopic_filter not in ("Todos", "Todas"):
-        dff = dff[dff['Subtema'] == subtopic_filter]
+        mask &= df['Subtema'] == subtopic_filter
     if freq_filter != "Todas":
-        dff = dff[dff['Frecuencia'] == freq_filter]
+        mask &= df['Frecuencia'] == freq_filter
     if valuation_filter != "Todas":
-        dff = dff[dff['Valoración'] == valuation_filter]
-    return dff
+        mask &= df['Valoración'] == valuation_filter
+    for column, selected in (characteristic_filters or {}).items():
+        if selected not in ("Todas", "Todos") and column in df.columns:
+            mask &= df[column] == selected
+    if only_up_to_date and 'Al día' in df.columns:
+        mask &= df['Al día'] == 'Sí'
+    if hide_duplicates and 'Preferida' in df.columns:
+        mask &= df['Preferida'] != 'No'
+    keep = mask.to_numpy(copy=True)
+    if search_text:
+        # Se busca al final, sólo entre las que pasaron los selectores (`in` de Python es lo más rápido).
+        needle = str(search_text).casefold()
+        text = (df[SEARCH_COLUMN] if SEARCH_COLUMN in df.columns else _search_text(df)).to_numpy()
+        rows = np.flatnonzero(keep)
+        keep[rows] = [needle in value for value in text[rows]]
+    return df[keep].copy()
 
 def convert_df_to_excel_filtered(metadata_selected, data_dict):
     output = io.BytesIO()

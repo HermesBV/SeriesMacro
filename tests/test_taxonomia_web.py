@@ -6,7 +6,8 @@ import pandas as pd
 import indice_prueba
 import utils
 from series_tree import next_groups, series_path
-from view_mapa_datos import hierarchy_nodes
+from view_mapa_datos import TOPIC_LEVELS, _branch_html, hierarchy_nodes
+import view_macro
 
 
 def nuevo_con_temas_viejos():
@@ -95,6 +96,60 @@ class TemasTests(unittest.TestCase):
                                       subtopic_filter='Agregados monetarios')
         self.assertEqual(len(filtradas), 2)
         self.assertEqual(len(utils.filter_data(df, '', 'Todas', ['Todas'] * 4, 'Todos', 'Todas')), 4)
+
+
+def filtrar(df, **opciones):
+    return utils.filter_data(df, opciones.pop('texto', ''), 'Todas', ['Todas'] * 4, 'Todos', 'Todas', **opciones)
+
+
+class CaracteristicasTests(unittest.TestCase):
+    def setUp(self):
+        self.nuevo = indice_prueba.cargar(indice_prueba.indice_nuevo())
+        self.viejo = indice_prueba.cargar(indice_prueba.indice_viejo())
+
+    def test_filtros_de_caracteristicas(self):
+        self.assertEqual(filtrar(self.nuevo, characteristic_filters={'Ajuste': 'Desestacionalizada'})['ID'].tolist(),
+                         ['emae-m'])
+        self.assertEqual(len(filtrar(self.nuevo, characteristic_filters={'Moneda': 'Moneda nacional',
+                                                                         'Geografía': 'Argentina'})), 2)
+        self.assertEqual(len(filtrar(self.nuevo, characteristic_filters={'Moneda': 'Todas'})), 4)
+
+    def test_solo_al_dia_y_ocultar_duplicados(self):
+        self.assertEqual(sorted(filtrar(self.nuevo, only_up_to_date=True)['ID']), ['bm-d', 'ipc-m'])
+        self.assertNotIn('143.3_NO_PR_2004_A_21', filtrar(self.nuevo, hide_duplicates=True)['ID'].tolist())
+        self.assertEqual(len(filtrar(self.nuevo, hide_duplicates=True)), 3)
+        # Índice viejo: «Preferida» vacía no oculta nada.
+        self.assertEqual(len(filtrar(self.viejo, hide_duplicates=True)), 4)
+
+    def test_el_texto_busca_en_las_caracteristicas(self):
+        self.assertEqual(filtrar(self.nuevo, texto='desestacionalizada')['ID'].tolist(), ['emae-m'])
+        self.assertEqual(sorted(filtrar(self.nuevo, texto='MONEDA NACIONAL')['ID']),
+                         ['143.3_NO_PR_2004_A_21', 'bm-d'])
+        self.assertEqual(filtrar(self.nuevo, texto='Agregados monetarios', hide_duplicates=True)['ID'].tolist(), ['bm-d'])
+        self.assertEqual(filtrar(self.viejo, texto='ipc (')['ID'].tolist(), [])   # literal, no regex
+        self.assertEqual(filtrar(self.viejo, texto='emae')['ID'].tolist(), ['emae-m'])
+
+    def test_ficha_con_caracteristicas_y_repositorios(self):
+        filas = self.nuevo[self.nuevo['ID'].eq('bm-d')]
+        ficha, = view_macro.ficha_series(filas, self.nuevo)
+        caracteristicas = dict(ficha['caracteristicas'])
+        self.assertEqual(caracteristicas['Moneda'], 'Moneda nacional')
+        self.assertEqual(caracteristicas['Subtema'], 'Agregados monetarios')
+        self.assertEqual(caracteristicas['Al día'], 'Sí')
+        self.assertNotIn('Preferida', caracteristicas)
+        self.assertNotIn('Clave de concepto', caracteristicas)
+        self.assertEqual(ficha['repositorios'], ['Base monetaria (datos.gob.ar)'])
+        self.assertEqual(view_macro.ficha_series(self.viejo, self.viejo), [])
+
+    def test_mapa_por_tema_subtema_indicador(self):
+        nodos = hierarchy_nodes(self.nuevo, TOPIC_LEVELS)
+        dinero = nodos[nodos['id'].str.startswith('Dinero y bancos')]
+        self.assertEqual(dinero['label'].tolist(), ['Dinero y bancos', 'Agregados monetarios', 'Agregados monetarios'])
+        self.assertEqual(dinero['count'].tolist(), [2, 2, 2])
+        self.assertNotIn('Indicadores empresariales', nodos['label'].tolist())   # tema vacío
+        viejos = hierarchy_nodes(self.viejo, TOPIC_LEVELS)
+        self.assertEqual(viejos.loc[viejos['level'].eq(1), 'label'].tolist(), ['EMAE', 'Agregados monetarios', 'IPC'])
+        self.assertIn('tree-name">Dinero y bancos', _branch_html(nodos, accents=10))
 
 
 if __name__ == '__main__':

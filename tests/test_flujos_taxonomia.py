@@ -4,6 +4,7 @@ Toma una muestra del índice publicado (`bds/`), le agrega las columnas nuevas
 (tests/indice_prueba.py) y la usa en lugar del índice publicado.
 """
 import os
+import re
 import tempfile
 import unittest
 
@@ -68,6 +69,44 @@ class FlujosTaxonomiaTests(unittest.TestCase):
         ramas = [b.label for b in prueba.button if (b.key or "").startswith("tree_")]
         self.assertTrue(any("INDEC" in r for r in ramas))
         self.assertFalse(any("Actividad y producto" in r for r in ramas))
+
+    def test_filtros_nuevos_y_casillas(self):
+        prueba = self.app()
+        claves = {s.key for s in prueba.selectbox}
+        for clave in ("s_car_transformación", "s_car_ajuste", "s_car_base_de_precios", "s_car_moneda", "s_car_geografía"):
+            self.assertIn(clave, claves)
+        duplicados = next(c for c in prueba.checkbox if c.key == "s_ocultar_duplicados")
+        self.assertTrue(duplicados.value)
+        # Activada de entrada: las copias no preferidas no se cuentan.
+        cantidad = next(c.value for c in prueba.caption if "Cantidad de series" in c.value)
+        mostradas, total = (int(n.replace(".", "")) for n in re.findall(r"[\d.]+", cantidad))
+        self.assertGreater(total, mostradas)
+        self.selector(prueba, "s_car_moneda").set_value("Dólares").run()
+        next(c for c in prueba.checkbox if c.key == "s_al_dia").set_value(True).run()
+        self.assertFalse(prueba.exception)
+        next(c for c in prueba.checkbox if c.key == "s_ocultar_duplicados").set_value(False).run()
+        self.assertFalse(prueba.exception)
+        next(b for b in prueba.button if b.label == "Limpiar filtros").click().run()
+        self.assertTrue(next(c for c in prueba.checkbox if c.key == "s_ocultar_duplicados").value)
+        self.assertEqual(self.selector(prueba, "s_car_moneda").value, "Todas")
+
+    def test_ficha_de_las_series_elegidas(self):
+        prueba = self.app()
+        prueba.session_state["selected_ids"] = {"iiep::itcrb-eeuu-empalmado-importacion-m"}
+        prueba.run()
+        self.assertFalse(prueba.exception)
+        self.assertEqual([e.label for e in prueba.expander], ["Características de las series elegidas"])
+        texto = " ".join(str(h.proto.body) for h in prueba.get("html"))
+        self.assertIn("Organismo productor", texto)
+        self.assertNotIn("rovisori", texto)
+        self.assertNotIn("Monteforte", texto)
+
+    def test_mapa_por_tema_sin_temas_vacios(self):
+        prueba = self.app(vista="map")
+        texto = " ".join(str(h.proto.body) for h in prueba.get("html"))
+        self.assertIn("Dinero y bancos", texto)
+        self.assertNotIn("Indicadores empresariales", texto)
+        self.assertIn("Agregados monetarios", texto)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,8 @@ import streamlit as st
 # El árbol «por institución» agrupa por organismo productor (utils.PRODUCER_COLUMN); un
 # índice viejo sin esa columna cae en «Institución».
 LEVELS = ("_Productor", "Área", "Subárea 1", "Subárea 2", "Subárea 3")
+# El árbol por tema: Tema › Subtema › Indicador. Un índice viejo sin Subtema salta ese nivel.
+TOPIC_LEVELS = ("Tema", "Subtema", "Área")
 COLORS = (
     "#0B6E69", "#C2410C", "#3774AC", "#6E52A3", "#A3445F",
     "#9A6B12", "#237347", "#8A5A44", "#4D6F91", "#66757F",
@@ -43,20 +45,26 @@ def _level(df: pd.DataFrame, column: str) -> pd.Series:
     return df[column].map(_clean) if column in df else pd.Series("", index=df.index)
 
 
-def hierarchy_nodes(df: pd.DataFrame) -> pd.DataFrame:
-    """Agrupa institución → área → subáreas hasta el último nivel real."""
+def hierarchy_nodes(df: pd.DataFrame, levels: tuple[str, ...] = LEVELS) -> pd.DataFrame:
+    """Agrupa institución → área → subáreas (o tema → subtema → indicador) hasta el último nivel real."""
     prefix_counts: Counter[tuple[str, ...]] = Counter()
-    columns = [_level(df, level) for level in LEVELS]
+    columns = [_level(df, level) for level in levels]
     for values in zip(*columns):
         # Estos textos son relleno del inventario, no niveles navegables.
         values = tuple(
             "" if level and value.casefold() in {"sin mayor detalle", "sin clasificar"} else value
             for level, value in enumerate(values)
         )
+        if levels == TOPIC_LEVELS:
+            # Por tema, un nivel vacío se salta (un índice viejo no trae Subtema).
+            path = [values[0] or "Sin clasificar", *(value for value in values[1:] if value)]
+            for depth in range(1, len(path) + 1):
+                prefix_counts[tuple(path[:depth])] += 1
+            continue
         path = []
         last_filled = max((i for i, value in enumerate(values) if value), default=-1)
         if last_filled < 0:
-            values = ("Sin clasificar", "", "", "", "")
+            values = ("Sin clasificar",) + ("",) * (len(levels) - 1)
             last_filled = 0
         for level in range(last_filled + 1):
             path.append(values[level] or "Sin clasificar")
@@ -116,7 +124,7 @@ def _bubble_html(counts: pd.DataFrame) -> str:
     </style><div class="topic-bubbles">""" + "".join(bubbles) + "</div>"
 
 
-def _branch_html(nodes: pd.DataFrame) -> str:
+def _branch_html(nodes: pd.DataFrame, accents: int = 4) -> str:
     """Árbol expandible; instituciones y áreas aparecen desde el inicio."""
     children: dict[str, list[dict]] = {}
     for node in nodes.to_dict("records"):
@@ -146,7 +154,7 @@ def _branch_html(nodes: pd.DataFrame) -> str:
         node["label"].casefold() == "sin clasificar", -int(node["count"]), node["label"].casefold()
     ))
     roots = "".join(
-        f'<div class="tree-institution" style="--tree-accent:{COLORS[i % 4]}">{render(node)}</div>'
+        f'<div class="tree-institution" style="--tree-accent:{COLORS[i % accents]}">{render(node)}</div>'
         for i, node in enumerate(institutions)
     )
     return """<style>
@@ -200,6 +208,8 @@ def show(df: pd.DataFrame) -> None:
     if not by_institution:
         counts = topic_counts(df)
         st.html(_bubble_html(counts))
+        # Debajo, el árbol Tema › Subtema › Indicador, con el color de la burbuja de cada tema.
+        st.html(_branch_html(hierarchy_nodes(df, TOPIC_LEVELS), accents=len(COLORS)))
     else:
         nodes = hierarchy_nodes(df)
         st.html(_branch_html(nodes))

@@ -218,6 +218,67 @@ def _render_controles_series(series_metadata):
     if changed:
         st.rerun()
 
+def repositorios(valor, df_index, por_clave=None):
+    """Las otras copias de una serie («Código fuente|ID; …»), con su título y por dónde llegan."""
+    nombres = {}
+    if valor:
+        if por_clave is None and "_Clave" in df_index:
+            por_clave = df_index.set_index("_Clave", drop=False)
+        for parte in str(valor).split(";"):
+            fuente, _, ident = parte.strip().partition("|")
+            if not fuente.strip() or not ident.strip():
+                continue
+            clave = f"{fuente.strip()}::{ident.strip()}"
+            fila = por_clave.loc[clave] if por_clave is not None and clave in por_clave.index else None
+            if isinstance(fila, pd.DataFrame):
+                fila = fila.iloc[0]
+            if fila is None:
+                nombres[clave] = f"{fuente.strip()} · {ident.strip()}"
+            else:
+                origen = fila.get("Canal") or fila.get(utils.PRODUCER_COLUMN) or fila.get("Código fuente")
+                nombres[clave] = f"{fila.get('Nombre serie')} ({origen})" if origen else str(fila.get("Nombre serie"))
+    return list(nombres.values())
+
+
+def ficha_series(rows, df_index):
+    """Por serie: sus características con etiqueta y sus repositorios. Vacío si el índice no las trae."""
+    fichas = []
+    con_repos = "Repositorios" in rows and rows["Repositorios"].fillna("").astype(str).ne("").any()
+    por_clave = df_index.set_index("_Clave", drop=False) if con_repos and "_Clave" in df_index else None
+    for _, row in rows.iterrows():
+        caracteristicas = [(c, str(row.get(c, "") or "")) for c in ("Tema", "Subtema", *utils.CHARACTERISTIC_COLUMNS)]
+        caracteristicas = [(c, v) for c, v in caracteristicas if v and v.casefold() != "nan"]
+        repos = repositorios(row.get("Repositorios", ""), df_index, por_clave) if con_repos else []
+        if any(c not in ("Tema",) for c, _ in caracteristicas) or repos:
+            fichas.append({"id": str(row["_Clave"]), "nombre": str(row.get("Nombre serie", "")),
+                           "caracteristicas": caracteristicas, "repositorios": repos})
+    return fichas
+
+
+def _render_fichas(selected_rows_global, df_index):
+    fichas = ficha_series(selected_rows_global, df_index)
+    if not fichas:
+        return
+    bloques = []
+    for ficha in fichas:
+        datos = "".join(
+            f"<dt>{html.escape(c)}</dt><dd>{html.escape(v)}</dd>" for c, v in ficha["caracteristicas"])
+        if ficha["repositorios"]:
+            lista = "".join(f"<li>{html.escape(r)}</li>" for r in ficha["repositorios"])
+            datos += f"<dt>También en</dt><dd><ul>{lista}</ul></dd>"
+        bloques.append(f"<div class='ficha-serie'><div class='ficha-nombre'>{html.escape(ficha['nombre'])}</div>"
+                       f"<dl>{datos}</dl></div>")
+    with st.expander("Características de las series elegidas"):
+        st.html("""<style>
+        .ficha-serie {margin-bottom: 0.9rem;}
+        .ficha-nombre {font-weight: 600; margin-bottom: 0.25rem;}
+        .ficha-serie dl {display: grid; grid-template-columns: max-content 1fr; gap: 0.1rem 0.9rem; margin: 0;
+                         font-size: 0.85rem;}
+        .ficha-serie dt {color: #555;} .ficha-serie dd {margin: 0;}
+        .ficha-serie ul {margin: 0; padding-left: 1.1rem;}
+        </style>""" + "".join(bloques))
+
+
 def _estilo_descargas():
     st.markdown(
         """
@@ -301,6 +362,10 @@ def _render_descarga_coyuntura():
     )
 
 
+def _characteristic_key(column):
+    return "s_car_" + re.sub(r"\W+", "_", column.casefold())
+
+
 def _render_buscador(df_index):
     """Buscador inferior y sincronizacion de seleccion."""
     st.markdown("### Buscador General")
@@ -356,15 +421,38 @@ def _render_buscador(df_index):
         hierarchy_values.append(selected)
         if selected != "Todas":
             parent_rows = parent_rows[parent_rows[column] == selected]
-    valuation_col, _ = st.columns([1, 4])
+    # Valoración y las características que tengan valores en el índice (uno viejo no trae ninguna).
+    characteristics = [c for c in utils.CHARACTERISTIC_FILTERS if c in df_index and df_index[c].ne("").any()]
+    valuation_col, *characteristic_cols = st.columns(max(5, 1 + len(characteristics)))
     with valuation_col:
         valuations = ["Todas"] + sorted(df_index["Valoración"].dropna().astype(str).unique().tolist())
         valuation_sel = st.selectbox("Valoración", valuations, key="s_valoracion")
+    characteristic_values = {}
+    for column, column_col in zip(characteristics, characteristic_cols):
+        options = ["Todas"] + utils.sort_classification_values(v for v in df_index[column].unique() if v)
+        with column_col:
+            characteristic_values[column] = st.selectbox(column, options, key=_characteristic_key(column))
+    has_up_to_date = "Al día" in df_index and df_index["Al día"].ne("").any()
+    has_duplicates = "Preferida" in df_index and df_index["Preferida"].eq("No").any()
+    only_up_to_date = hide_duplicates = False
+    if has_up_to_date or has_duplicates:
+        check_cols = st.columns(4)
+        if has_up_to_date:
+            with check_cols[0]:
+                only_up_to_date = st.checkbox("Solo al día", key="s_al_dia",
+                                              help="Sólo las series con datos al día según su calendario de publicación.")
+        if has_duplicates:
+            with check_cols[1]:
+                hide_duplicates = st.checkbox(
+                    "Ocultar duplicados de repositorio", value=True, key="s_ocultar_duplicados",
+                    help="Una misma serie publicada en otro repositorio se muestra una sola vez.")
 
     df_filtered_view = utils.filter_data(
         df_index, search_text, institution_sel, hierarchy_values, tema_sel, freq_sel, valuation_sel,
-        subtopic_filter=subtema_sel,
+        subtopic_filter=subtema_sel, characteristic_filters=characteristic_values,
+        only_up_to_date=only_up_to_date, hide_duplicates=hide_duplicates,
     )
+    filter_state = (tuple(characteristic_values.items()), only_up_to_date, hide_duplicates)
     c_cantidad, c_limpiar = st.columns([4, 1])
     with c_cantidad:
         st.caption(
@@ -375,7 +463,9 @@ def _render_buscador(df_index):
         # Siempre a mano, también sin series elegidas.
         if st.button("Limpiar filtros", width="stretch"):
             for k in ["s_text", "s_institucion", "s_tema", "s_subtema", "s_freq", "s_valoracion",
-                      "s_hierarchy_0", "s_hierarchy_1", "s_hierarchy_2", "s_hierarchy_3"]:
+                      "s_hierarchy_0", "s_hierarchy_1", "s_hierarchy_2", "s_hierarchy_3",
+                      "s_al_dia", "s_ocultar_duplicados",
+                      *[_characteristic_key(c) for c in utils.CHARACTERISTIC_FILTERS]]:
                 st.session_state.pop(k, None)
             st.rerun()
     view_mode = st.radio(
@@ -384,7 +474,7 @@ def _render_buscador(df_index):
              "de tema a subtema e indicador, o por la institución que las produce.")
     if VIEW_MODES.get(view_mode):
         tree_key = (search_text, institution_sel, tuple(hierarchy_values), tema_sel, subtema_sel,
-                    freq_sel, valuation_sel, utils._database_version())
+                    freq_sel, valuation_sel, filter_state, utils._database_version())
         series_tree.show(df_filtered_view, tree_key, VIEW_MODES[view_mode])
         return
     df_filtered_view["Seleccionar"] = df_filtered_view["_Clave"].isin(st.session_state["selected_ids"])
@@ -392,14 +482,15 @@ def _render_buscador(df_index):
     # Al navegador sólo van las columnas visibles (el índice tiene 38).
     visibles = ["Seleccionar", "Nombre serie", "Detalle", "Unidad", "Valoración", "Frecuencia",
                 "Desde", "Hasta", "Tema", *(["Subtema"] if has_subtopics else []),
-                "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3"]
+                "Institución", "Área", "Subárea 1", "Subárea 2", "Subárea 3",
+                *characteristics, *(["Al día"] if has_up_to_date else [])]
     visibles = [c for c in visibles if c in df_filtered_view.columns]
     df_filtered_view = df_filtered_view[visibles + ["_Clave"]].copy()
     if "Unidad" in df_filtered_view.columns:
         df_filtered_view["Unidad"] = df_filtered_view["Unidad"].fillna("")
 
     stable_key = (f"editor_v5_{search_text}_{institution_sel}_{hierarchy_values}_{tema_sel}_{subtema_sel}"
-                  f"_{freq_sel}_{valuation_sel}")
+                  f"_{freq_sel}_{valuation_sel}_{filter_state}")
 
     edited_df = st.data_editor(
         df_filtered_view,
@@ -610,6 +701,7 @@ def show(df_index):
         _render_grafico(items)
         with st.container(key="grilla_series"):
             _render_controles_series([{k: v for k, v in item.items() if k != "serie"} for item in items])
+        _render_fichas(selected_rows_global, df_index)
         with st.container(key="descargas_macro"):
             _render_botones_descarga(selected_rows_global, all_data_sheets)
 
