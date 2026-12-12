@@ -146,7 +146,16 @@ class CaracteristicasTests(unittest.TestCase):
         self.assertNotIn('Preferida', caracteristicas)
         self.assertNotIn('Escala', dict(view_macro.ficha_series(self.nuevo[self.nuevo['ID'].eq('ipc-m')], self.nuevo)[0]['caracteristicas']))
         self.assertNotIn('Clave de concepto', caracteristicas)
-        self.assertEqual(ficha['repositorios'], ['Base monetaria (datos.gob.ar)'])
+        self.assertEqual(ficha['repositorios'], ['Base monetaria · datos.gob.ar · Diaria · 2017-01 a 2026-10'])
+        self.assertEqual(caracteristicas['Origen'], 'Descarga directa')
+        self.assertEqual(caracteristicas['Copia preferida'], 'Sí')
+        # Desde la copia, la preferida se marca.
+        copia, = view_macro.ficha_series(self.nuevo[self.nuevo['ID'].eq('143.3_NO_PR_2004_A_21')], self.nuevo)
+        self.assertEqual(copia['repositorios'], ['Base monetaria · Descarga directa · Diaria · 2017-01 a 2026-10 (preferida)'])
+        self.assertEqual(dict(copia['caracteristicas'])['Copia preferida'], 'No')
+        # Un repositorio que la web no publica (excluido o en pausa) no se lista.
+        sin_copia = self.nuevo[self.nuevo['ID'].ne('143.3_NO_PR_2004_A_21')]
+        self.assertEqual(view_macro.ficha_series(sin_copia[sin_copia['ID'].eq('bm-d')], sin_copia)[0]['repositorios'], [])
         self.assertEqual(view_macro.ficha_series(self.viejo, self.viejo), [])
 
     def test_mapa_por_tema_subtema_indicador(self):
@@ -174,6 +183,57 @@ class CaracteristicasTests(unittest.TestCase):
                                             'Actividad y producto', 'Dinero y bancos']),
                          ['Actividad y producto', 'Precios', 'Dinero y bancos', 'Economía internacional',
                           'Sin clasificar'])
+
+
+class RevisionVisualTests(unittest.TestCase):
+    def setUp(self):
+        self.nuevo = indice_prueba.cargar(indice_prueba.indice_nuevo())
+
+    def test_las_exclusiones_no_se_publican(self):
+        df = indice_prueba.indice_nuevo()
+        df.loc[df['ID'].eq('emae-m'), 'Estado'] = 'EXCLUIDA'
+        df = indice_prueba.cargar(df).rename(columns={'Pestaña BD': 'Pestaña'})
+        libro = type('Libro', (), {'sheet_names': ['IPC', 'EMAE', 'BCRA', 'DGA']})()
+        publicadas = utils._only_chartable_series(df, libro)
+        self.assertEqual(sorted(publicadas['ID']), ['143.3_NO_PR_2004_A_21', 'bm-d', 'ipc-m'])
+
+    def test_busqueda_por_palabras_sin_tildes(self):
+        self.assertEqual(utils.search_terms('  EMAE  "Base Monetaria"  Córdoba'), ['emae', 'base monetaria', 'cordoba'])
+        self.assertEqual(filtrar(self.nuevo, texto='EMAE desestacionalizada')['ID'].tolist(), ['emae-m'])
+        self.assertEqual(filtrar(self.nuevo, texto='desestacionalizada EMAE')['ID'].tolist(), ['emae-m'])
+        self.assertEqual(filtrar(self.nuevo, texto='"desestacionalizada emae"')['ID'].tolist(), [])
+        self.assertEqual(sorted(filtrar(self.nuevo, texto='MONEDA nacional base')['ID']),
+                         ['143.3_NO_PR_2004_A_21', 'bm-d'])
+        df = indice_prueba.indice_nuevo()
+        df.loc[df['ID'].eq('ipc-m'), 'Geografía'] = 'Córdoba'
+        df = indice_prueba.cargar(df)
+        self.assertEqual(filtrar(df, texto='cordoba')['ID'].tolist(), ['ipc-m'])
+        self.assertEqual(filtrar(df, texto='CÓRDOBA ipc')['ID'].tolist(), ['ipc-m'])
+        # «No aplica» no es una palabra de la serie.
+        self.assertEqual(filtrar(self.nuevo, texto='aplica').empty, True)
+        self.assertEqual(filtrar(self.nuevo, texto='bm-d')['ID'].tolist(), ['bm-d'])   # también por ID
+
+    def test_hojas_del_arbol_sin_identificadores(self):
+        import series_tree
+        detalle = series_tree.row_detail(self.nuevo.iloc[0])
+        self.assertEqual(detalle, 'Mensual · Índice · INDEC · 2017-01 a 2026-10')
+        self.assertNotIn('ID', detalle)
+
+    def test_agrupado_por_tema_en_el_orden_de_la_taxonomia(self):
+        from streamlit.testing.v1 import AppTest
+
+        def app():
+            import streamlit as st
+            import series_tree
+            import indice_prueba
+            if "selected_ids" not in st.session_state:
+                st.session_state["selected_ids"] = set()
+            series_tree.show(indice_prueba.cargar(indice_prueba.indice_nuevo()), ("orden",), "tema")
+
+        prueba = AppTest.from_function(app, default_timeout=30).run()
+        self.assertFalse(prueba.exception)
+        raices = [b.label.split('  ')[1] for b in prueba.button]
+        self.assertEqual(raices, ['Actividad y producto', 'Precios', 'Dinero y bancos'])
 
 
 if __name__ == '__main__':

@@ -90,12 +90,24 @@ class FlujosTaxonomiaTests(unittest.TestCase):
         self.assertTrue(next(c for c in prueba.checkbox if c.key == "s_ocultar_duplicados").value)
         self.assertEqual(self.selector(prueba, "s_car_moneda").value, "Todas")
 
+    def test_rotulos_como_la_v2_y_sin_valoracion(self):
+        prueba = self.app()
+        rotulos = [s.label for s in prueba.selectbox]
+        for rotulo in ("Indicador", "Cobertura", "Apertura", "Detalle", "Transformación", "Base de precios"):
+            self.assertIn(rotulo, rotulos)
+        for viejo in ("Valoración", "Área", "Subárea 1"):
+            self.assertNotIn(viejo, rotulos)
+        self.assertIn("Más filtros", [e.label for e in prueba.expander])
+        self.selector(prueba, "s_car_ajuste").set_value("Desestacionalizada").run()
+        self.assertIn("Más filtros", [e.label for e in prueba.expander])
+        self.assertEqual(self.selector(prueba, "s_car_ajuste").value, "Desestacionalizada")
+
     def test_ficha_de_las_series_elegidas(self):
         prueba = self.app()
         prueba.session_state["selected_ids"] = {"iiep::itcrb-eeuu-empalmado-importacion-m"}
         prueba.run()
         self.assertFalse(prueba.exception)
-        self.assertEqual([e.label for e in prueba.expander], ["Características de las series elegidas"])
+        self.assertEqual([e.label for e in prueba.expander], ["Características de las series elegidas", "Más filtros"])
         texto = " ".join(str(h.proto.body) for h in prueba.get("html"))
         self.assertIn("Organismo productor", texto)
         self.assertNotIn("rovisori", texto)
@@ -108,7 +120,7 @@ class FlujosTaxonomiaTests(unittest.TestCase):
         self.assertNotIn("Indicadores empresariales", texto)
         cantidad = next(c.value for c in prueba.caption if "series disponibles" in c.value)
         visibles = utils.load_metadata()
-        esperadas = int(visibles["Preferida"].ne("No").sum())
+        esperadas = int((~visibles[utils.COPY_COLUMN]).sum())
         self.assertLess(esperadas, len(visibles))
         self.assertEqual(cantidad, f"{esperadas:,} series disponibles".replace(",", "."))
         self.assertIn("Agregados monetarios", texto)

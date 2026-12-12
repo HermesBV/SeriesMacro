@@ -9,6 +9,8 @@ import re
 import pandas as pd
 import streamlit as st
 
+import utils
+
 
 # «Agrupado por institución»: la raíz es el organismo productor (utils.PRODUCER_COLUMN, que
 # cae en «Institución» si el índice no lo trae).
@@ -154,6 +156,15 @@ def _toggle_branch(path: tuple[str, ...]) -> None:
         opened.add(path)
 
 
+def row_detail(row: pd.Series) -> str:
+    """Lo que distingue a series con el mismo título: frecuencia, unidad, institución y período."""
+    institution = _clean(row.get("_Productor")) or _clean(row.get("Institución"))
+    start, end = _clean(row.get("Desde")), _clean(row.get("Hasta"))
+    period = f"{start} a {end}" if start and end and start != end else start or end
+    return " · ".join(value for value in (
+        _clean(row.get("Frecuencia")), _clean(row.get("Unidad")), institution, period) if value)
+
+
 def _render_rows(rows: pd.DataFrame, path: tuple[str, ...], depth: int) -> None:
     rows = rows.sort_values("Nombre serie", kind="stable")
     page_size = 60
@@ -167,10 +178,7 @@ def _render_rows(rows: pd.DataFrame, path: tuple[str, ...], depth: int) -> None:
         if st.session_state["series_tree_sync_selection"] and key in st.session_state:
             st.session_state[key] = selected
         title = _clean(row.get("Nombre serie")) or series_id
-        detail = " · ".join(value for value in (
-            _clean(row.get("Frecuencia")), _clean(row.get("Unidad")),
-            f"ID: {_clean(row.get('ID'))}",
-        ) if value)
+        detail = row_detail(row)
         checked = st.checkbox(f"{'　' * depth}{title}  ·  {detail}", value=selected, key=key)
         if checked != selected:
             if checked:
@@ -216,7 +224,12 @@ def show(df: pd.DataFrame, cache_key: tuple | None = None, mode: str = "instituc
 
     def render(path: tuple[str, ...]) -> None:
         children = branches.get(path, {})
-        for label, count in sorted(children.items(), key=lambda item: (-item[1], item[0].casefold())):
+        if mode == "tema" and not path:
+            # Los temas, en el orden de la taxonomía (como el selector de Tema y la v2).
+            ordered = [(label, children[label]) for label in utils.sort_topics(children)]
+        else:
+            ordered = sorted(children.items(), key=lambda item: (-item[1], item[0].casefold()))
+        for label, count in ordered:
             child = path + (label,)
             arrow = "▾" if child in opened else "▸"
             amount = f"{count:,}".replace(",", ".")

@@ -4,7 +4,9 @@ import numpy as np
 import os
 import base64
 import io
+import re
 import threading
+import unicodedata
 import zipfile
 
 try:
@@ -68,10 +70,15 @@ CHARACTERISTIC_COLUMNS = (
 CHARACTERISTIC_FILTERS = ('Transformación', 'Ajuste', 'Base de precios', 'Moneda', 'Geografía')
 # El buscador mira estos campos (precalculados en minúsculas en SEARCH_COLUMN al cargar el índice).
 SEARCH_COLUMN = '_Busqueda'
+# Como la v2: título, detalle, institución, subtema, indicador, subáreas, características (sin
+# «Al día» ni los valores que no dicen nada), fuente e ID.
 SEARCH_COLUMNS = (
-    'Nombre serie', 'Detalle', 'Institución', PRODUCER_COLUMN, 'Área', 'Subárea 1', 'Subárea 2',
-    'Subárea 3', 'Tema', 'Subtema', *[c for c in CHARACTERISTIC_COLUMNS if c != 'Al día'],
+    'Nombre serie', 'Detalle', 'Institución', PRODUCER_COLUMN, 'Subtema', 'Área', 'Subárea 1', 'Subárea 2',
+    'Subárea 3', *[c for c in CHARACTERISTIC_COLUMNS if c not in ('Al día', 'Organismo productor')],
+    'Código fuente', 'ID',
 )
+# Valores que no dicen nada de la serie: no se buscan ni se muestran en la ficha.
+EMPTY_VALUES = {'', 'sin clasificar', 'no aplica'}
 # Nombres viejos (índices anteriores a la taxonomía de 12 temas) y variantes.
 TOPIC_ALIASES = {
     'actividad': 'Actividad y producto',
@@ -227,7 +234,10 @@ def _only_chartable_series(df, excel_file):
         | dataset_title.str.contains('informe mensual de ingresos y gastos del sector público nacional no financiero', regex=False)
         | owner.str.contains('secretaría de hacienda', regex=False)
     ) & ~source_code.eq('mecon-imig')  # el IMIG propio (scraper_MECON_imig) sí se publica
-    return chartable.loc[~paused_hacienda].copy()
+    # Las exclusiones auditadas (Estado «EXCLUIDA») no se muestran en ningún lado; la descarga de la
+    # base completa sigue trayéndolas en el índice.
+    excluded = chartable.get('Estado', pd.Series('', index=chartable.index)).fillna('').astype(str).str.strip().str.upper().eq('EXCLUIDA')
+    return chartable.loc[~paused_hacienda & ~excluded].copy()
 
 
 def repository_keys(value):
@@ -458,15 +468,41 @@ def _full_database_archive(database_version):
     return output.getvalue()
 
 # --- FUNCIONES DE FILTRADO Y EXPORTACIÓN ---
+def plain(text):
+    """Sin tildes, en minúsculas y con un solo espacio entre palabras (como `plano` de la v2)."""
+    text = unicodedata.normalize('NFD', str(text or ''))
+    text = ''.join(c for c in text if not unicodedata.combining(c))
+    return ' '.join(text.casefold().split())
+
+
+def search_terms(query):
+    """Términos de la búsqueda: palabras sueltas (todas tienen que estar) y "frases exactas"."""
+    terms = []
+    for quoted, word in re.findall(r'"([^"]+)"|(\S+)', str(query or '')):
+        term = plain(quoted or word)
+        if term:
+            terms.append(term)
+    return terms
+
+
 def _search_text(df):
-    """Texto en el que busca el buscador, en minúsculas: título, detalle, clasificación y características."""
+    """Texto en el que busca el buscador, sin tildes y en minúsculas: título, detalle, clasificación,
+    características, fuente e ID. Cada valor distinto se normaliza una sola vez."""
     columns = [c for c in SEARCH_COLUMNS if c in df.columns]
     if not columns:
         return pd.Series('', index=df.index)
-    text = df[columns[0]].fillna('').astype(str)
-    for column in columns[1:]:
-        text = text + '\n' + df[column].fillna('').astype(str)
-    return text.str.casefold()
+    characteristic = set(CHARACTERISTIC_COLUMNS) | {'Subtema'}
+    parts = []
+    for column in columns:
+        values = df[column].fillna('').astype(str)
+        memo = {}
+        for value in values.unique():
+            memo[value] = '' if column in characteristic and plain(value) in EMPTY_VALUES else plain(value)
+        parts.append(values.map(memo))
+    text = parts[0]
+    for part in parts[1:]:
+        text = text + ' ' + part
+    return text
 
 
 def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_filter, freq_filter, valuation_filter="Todas",
@@ -506,10 +542,13 @@ def filter_data(df, search_text, institution_filter, hierarchy_filters, topic_fi
     keep = mask.to_numpy(copy=True)
     if search_text:
         # Se busca al final, sólo entre las que pasaron los selectores (`in` de Python es lo más rápido).
-        needle = str(search_text).casefold()
+        terms = search_terms(search_text)
         text = (df[SEARCH_COLUMN] if SEARCH_COLUMN in df.columns else _search_text(df)).to_numpy()
         rows = np.flatnonzero(keep)
-        keep[rows] = [needle in value for value in text[rows]]
+        keep[rows] = False
+        for term in terms:   # cada palabra achica las filas que mira la siguiente
+            rows = rows[[term in value for value in text[rows]]] if len(rows) else rows
+        keep[rows] = True
     return df[keep].copy()
 
 def convert_df_to_excel_filtered(metadata_selected, data_dict):

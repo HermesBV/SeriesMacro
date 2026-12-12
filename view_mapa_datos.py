@@ -122,7 +122,7 @@ def _bubble_html(counts: pd.DataFrame) -> str:
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         text-align: center; padding: 8%; box-sizing: border-box; line-height: 1.2;
     }
-    .topic-name {font-weight: 700; font-size: clamp(13px, 1.2vw, 16px); overflow-wrap: anywhere;}
+    .topic-name {font-weight: 700; font-size: clamp(13px, 1.2vw, 16px); overflow-wrap: normal; word-break: normal; hyphens: manual;}
     .topic-count {font-size: clamp(12px, 1.05vw, 15px); font-weight: 500; margin-top: 4px;}
     @media (max-width: 900px) {
         .topic-cell {flex-basis: calc((100% - 24px) / 3);}

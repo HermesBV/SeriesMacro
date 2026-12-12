@@ -13,6 +13,9 @@ EJE_IZQUIERDO = "Izquierdo"
 EJE_DERECHO = "Derecho"
 TIPOS_GRAFICO = ["Línea", "Área", "Puntos"]
 # Cómo se listan las series del buscador: rótulo → modo del árbol (None: grilla).
+# Rótulos de los niveles, como en la v2.
+HIERARCHY_COLUMNS = ("Área", "Subárea 1", "Subárea 2", "Subárea 3")
+LEVEL_LABELS = {"Área": "Indicador", "Subárea 1": "Cobertura", "Subárea 2": "Apertura", "Subárea 3": "Detalle"}
 VIEW_MODES = {"Grilla": None, "Agrupado por tema": "tema", "Agrupado por institución": "institucion"}
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -218,35 +221,58 @@ def _render_controles_series(series_metadata):
     if changed:
         st.rerun()
 
+def _copy_origin(row):
+    """De dónde sale una copia: el canal o el código fuente, y el cuadro u hoja en palabras."""
+    origin = str(row.get("Canal") or "") or str(row.get("Código fuente") or "")
+    sheet = series_tree._clean(row.get("Título dataset"))
+    if not sheet:
+        source = series_tree._clean(row.get("Código fuente"))
+        raw = series_tree._clean(row.get("Hoja origen"))
+        sheet = series_tree._sheet_label(source, raw, "", []) if raw else ""
+    return " · ".join(v for v in (origin, sheet) if v)
+
+
+def _copy_line(row):
+    """Una copia en palabras: título, origen, frecuencia y período, y si es la preferida."""
+    start, end = str(row.get("Desde") or ""), str(row.get("Hasta") or "")
+    period = f"{start} a {end}" if start and end and start != end else start or end
+    parts = [str(row.get("Nombre serie") or ""), _copy_origin(row), str(row.get("Frecuencia") or ""), period]
+    line = " · ".join(p for p in parts if p)
+    return line + (" (preferida)" if row.get("Preferida") == "Sí" else "")
+
+
 def repositorios(valor, df_index, por_clave=None):
-    """Las otras copias de una serie («Código fuente|ID; …»), con su título y por dónde llegan."""
-    nombres = {}
+    """Las otras copias de una serie («Código fuente|ID; …») que se publican en la web, cada una en
+    palabras. Las que la web no publica (excluidas o en pausa) no se listan."""
+    lineas = []
     if valor:
         if por_clave is None and "_Clave" in df_index:
             por_clave = df_index.set_index("_Clave", drop=False)
-        for clave in utils.repository_keys(valor):
-            fuente, _, ident = clave.partition("::")
-            fila = por_clave.loc[clave] if por_clave is not None and clave in por_clave.index else None
+        for clave in dict.fromkeys(utils.repository_keys(valor)):
+            if por_clave is None or clave not in por_clave.index:
+                continue
+            fila = por_clave.loc[clave]
             if isinstance(fila, pd.DataFrame):
                 fila = fila.iloc[0]
-            if fila is None:
-                nombres[clave] = f"{fuente} · {ident}"
-            else:
-                origen = fila.get("Canal") or fila.get(utils.PRODUCER_COLUMN) or fila.get("Código fuente")
-                nombres[clave] = f"{fila.get('Nombre serie')} ({origen})" if origen else str(fila.get("Nombre serie"))
-    return list(nombres.values())
+            lineas.append(_copy_line(fila))
+    return lineas
 
 
 def ficha_series(rows, df_index):
-    """Por serie: sus características con etiqueta y sus repositorios. Vacío si el índice no las trae."""
+    """Por serie: sus características con etiqueta, si es la copia preferida y sus repositorios.
+    Vacío si el índice no las trae."""
     fichas = []
     con_repos = "Repositorios" in rows and rows["Repositorios"].fillna("").astype(str).ne("").any()
     por_clave = df_index.set_index("_Clave", drop=False) if con_repos and "_Clave" in df_index else None
     for _, row in rows.iterrows():
         caracteristicas = [(c, str(row.get(c, "") or "")) for c in ("Tema", "Subtema", *utils.CHARACTERISTIC_COLUMNS)]
-        # «No aplica» no dice nada de la serie: no se muestra.
-        caracteristicas = [(c, v) for c, v in caracteristicas if v and v.casefold() not in ("nan", "no aplica")]
+        # «No aplica» y «Sin clasificar» no dicen nada de la serie: no se muestran.
+        caracteristicas = [(c, v) for c, v in caracteristicas if utils.plain(v) not in utils.EMPTY_VALUES | {"nan"}]
         repos = repositorios(row.get("Repositorios", ""), df_index, por_clave) if con_repos else []
+        if repos:
+            caracteristicas.append(("Origen", _copy_origin(row)))
+            if row.get("Preferida") in ("Sí", "No"):
+                caracteristicas.append(("Copia preferida", row.get("Preferida")))
         if any(c not in ("Tema",) for c, _ in caracteristicas) or repos:
             fichas.append({"id": str(row["_Clave"]), "nombre": str(row.get("Nombre serie", "")),
                            "caracteristicas": caracteristicas, "repositorios": repos})
@@ -274,6 +300,7 @@ def _render_fichas(selected_rows_global, df_index):
                          font-size: 0.85rem;}
         .ficha-serie dt {color: #555;} .ficha-serie dd {margin: 0;}
         .ficha-serie ul {margin: 0; padding-left: 1.1rem;}
+        .ficha-serie li, .ficha-serie dd, .ficha-serie dt {font-size: 0.85rem; line-height: 1.35;}
         </style>""" + "".join(bloques))
 
 
@@ -403,11 +430,16 @@ def _render_buscador(df_index):
     institution_col, *level_cols = st.columns(5)
     with institution_col:
         institution_sel = st.selectbox("Institución", institutions, key="s_institucion")
-    institution_rows = df_index if institution_sel == "Todas" else df_index[df_index[producer] == institution_sel]
-    hierarchy_cols = ["Área", "Subárea 1", "Subárea 2", "Subárea 3"]
+    # Cada nivel ofrece sólo lo que existe bajo la institución, el tema, el subtema y los niveles anteriores.
+    parent_rows = df_index
+    if institution_sel != "Todas":
+        parent_rows = parent_rows[parent_rows[producer] == institution_sel]
+    if tema_sel != "Todos":
+        parent_rows = parent_rows[parent_rows["Tema"] == tema_sel]
+    if subtema_sel != "Todos":
+        parent_rows = parent_rows[parent_rows["Subtema"] == subtema_sel]
     hierarchy_values = []
-    parent_rows = institution_rows
-    for level, (column, level_col) in enumerate(zip(hierarchy_cols, level_cols)):
+    for level, (column, level_col) in enumerate(zip(HIERARCHY_COLUMNS, level_cols)):
         values = ["Todas"] + utils.sort_classification_values(
             v for v in parent_rows[column].dropna().astype(str).str.strip().unique() if v
         )
@@ -415,21 +447,27 @@ def _render_buscador(df_index):
         if key in st.session_state and st.session_state[key] not in values:
             st.session_state[key] = "Todas"
         with level_col:
-            selected = st.selectbox(column, values, key=key)
+            selected = st.selectbox(LEVEL_LABELS[column], values, key=key)
         hierarchy_values.append(selected)
         if selected != "Todas":
             parent_rows = parent_rows[parent_rows[column] == selected]
-    # Valoración y las características que tengan valores en el índice (uno viejo no trae ninguna).
+    # Las características que tengan valores en el índice (uno viejo no trae ninguna), plegadas en
+    # «Más filtros» para que en el celular se vean resultados en la primera pantalla. «Valoración» ya no
+    # es filtro: lo reemplaza «Base de precios» (la columna sigue en la descarga).
+    valuation_sel = "Todas"
     characteristics = [c for c in utils.CHARACTERISTIC_FILTERS if c in df_index and df_index[c].ne("").any()]
-    valuation_col, *characteristic_cols = st.columns(max(5, 1 + len(characteristics)))
-    with valuation_col:
-        valuations = ["Todas"] + sorted(df_index["Valoración"].dropna().astype(str).unique().tolist())
-        valuation_sel = st.selectbox("Valoración", valuations, key="s_valoracion")
     characteristic_values = {}
-    for column, column_col in zip(characteristics, characteristic_cols):
-        options = ["Todas"] + utils.sort_classification_values(v for v in df_index[column].unique() if v)
-        with column_col:
-            characteristic_values[column] = st.selectbox(column, options, key=_characteristic_key(column))
+    if characteristics:
+        # El rótulo no cambia: si cambiara, Streamlit lo cerraría al elegir un valor.
+        with st.expander("Más filtros", expanded=False):
+            characteristic_cols = st.columns(len(characteristics))
+            for column, column_col in zip(characteristics, characteristic_cols):
+                options = ["Todas"] + utils.sort_classification_values(v for v in df_index[column].unique() if v)
+                key = _characteristic_key(column)
+                if st.session_state.get(key, "Todas") not in options:
+                    st.session_state[key] = "Todas"
+                with column_col:
+                    characteristic_values[column] = st.selectbox(column, options, key=key)
     has_up_to_date = "Al día" in df_index and df_index["Al día"].ne("").any()
     has_duplicates = bool(df_index[utils.COPY_COLUMN].any()) if utils.COPY_COLUMN in df_index else False
     only_up_to_date = hide_duplicates = False
@@ -501,10 +539,10 @@ def _render_buscador(df_index):
             "Desde": st.column_config.TextColumn("Desde", width="small"),
             "Hasta": st.column_config.TextColumn("Hasta", width="small"),
             "Institución": st.column_config.TextColumn("Institución", width="small"),
-            "Área": st.column_config.TextColumn("Área", width="medium"),
-            "Subárea 1": st.column_config.TextColumn("Subárea 1", width="medium"),
-            "Subárea 2": st.column_config.TextColumn("Subárea 2", width="medium"),
-            "Subárea 3": st.column_config.TextColumn("Subárea 3", width="medium"),
+            "Área": st.column_config.TextColumn("Indicador", width="medium"),
+            "Subárea 1": st.column_config.TextColumn("Cobertura", width="medium"),
+            "Subárea 2": st.column_config.TextColumn("Apertura", width="medium"),
+            "Subárea 3": st.column_config.TextColumn("Detalle", width="medium"),
             "Tema": st.column_config.TextColumn("Tema", width="small"),
             "Subtema": st.column_config.TextColumn("Subtema", width="medium"),
             "Frecuencia": st.column_config.TextColumn("Frecuencia", width="small"),
