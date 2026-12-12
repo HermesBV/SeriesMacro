@@ -84,16 +84,20 @@ def cargar(df: pd.DataFrame) -> pd.DataFrame:
     return utils.mark_repository_copies(utils._load_coded_metadata(como_excel(df)))
 
 
-# Temas viejos → (tema nuevo, subtema) para armar un índice nuevo a partir del publicado.
+# Un subtema fijo por tema para la muestra del índice publicado: las pruebas no dependen de lo que
+# traiga bds/ (ni de sus temas viejos o nuevos, ni de sus subtemas reales).
 SUBTEMA_DE_PRUEBA = {
-    'Actividad': ('Actividad y producto', 'Actividad general'),
-    'Moneda y sistema financiero': ('Dinero y bancos', 'Agregados monetarios'),
-    'Precios': ('Precios', 'Precios al consumidor'),
-    'Sector externo': ('Sector externo', 'Tipo de cambio'),
-    'Trabajo e ingresos': ('Trabajo e ingresos', 'Mercado de trabajo'),
-    'Finanzas públicas': ('Finanzas públicas', 'Recursos y gastos'),
-    'Mercados financieros': ('Mercados financieros', 'Tasas de interés'),
-    'Economía internacional': ('Economía internacional', 'Precios internacionales'),
+    'Actividad y producto': 'Actividad general',
+    'Precios': 'Precios al consumidor',
+    'Trabajo e ingresos': 'Mercado de trabajo',
+    'Sociedad y demografía': 'Población',
+    'Sector externo': 'Tipo de cambio',
+    'Dinero y bancos': 'Agregados monetarios',
+    'Finanzas públicas': 'Recursos y gastos',
+    'Deuda y endeudamiento': 'Deuda externa',
+    'Mercados financieros': 'Tasas de interés',
+    'Ciclo económico': 'Confianza y expectativas',
+    'Economía internacional': 'Precios internacionales',
 }
 
 
@@ -108,9 +112,12 @@ def indice_publicado_con_taxonomia(ruta_indice: str, destino: str, por_fuente: i
     muestra = pd.concat([df[codigo.str.startswith('iiep')],
                          df[~codigo.str.startswith('iiep')].groupby('Código fuente').head(por_fuente)])
     muestra = muestra.reset_index(drop=True)
-    tema = muestra['Tema'].fillna('').astype(str).str.strip()
-    muestra['Tema'] = [SUBTEMA_DE_PRUEBA.get(t, (t, ''))[0] for t in tema]
-    muestra['Subtema'] = [SUBTEMA_DE_PRUEBA.get(t, (t, ''))[1] for t in tema]
+    import utils
+    muestra['Tema'] = muestra['Tema'].map(utils.normalize_topic)   # temas viejos o nuevos, da igual
+    muestra['Subtema'] = muestra['Tema'].map(SUBTEMA_DE_PRUEBA).fillna('')
+    # Las columnas de la taxonomía las pone la prueba, no el índice publicado.
+    for columna in ('Clave de concepto', 'Repositorios', 'Preferida'):
+        muestra[columna] = ''
     muestra['Organismo productor'] = muestra['Institución']
     muestra['Canal'] = ['datos.gob.ar' if c == 'datos.gob.ar' else 'Descarga directa' for c in muestra['Código fuente']]
     muestra['Transformación'] = 'Nivel'
