@@ -11,3 +11,6 @@ bds/IndiceSeries.backup-*.xlsx
 reportes/series_visualmente_iguales.csv
 # Hoja «Fuentes y Esquema» del libro de coyuntura: privada, nunca se publica
 coyuntura/coyuntura iiep fuentes y esquema.xlsx
+
+# La base no va en git desde el 18/12/2026: la copia local la pega el servidor y Streamlit la baja del release «base»
+bds/BD.xlsx

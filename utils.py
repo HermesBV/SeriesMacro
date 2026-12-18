@@ -17,7 +17,14 @@ except ImportError:
     EXCEL_ENGINE = None
 
 # --- CONFIGURACIÓN DE RUTAS Y CONSTANTES ---
+# La base (42 MB) no está en git desde el 18/12/2026. Se usa la copia local si existe (la que pega cada día
+# la corrida del servidor de la UBA) y, si no (Streamlit Cloud), la del release fijo «base» de este
+# repositorio, bajada a una carpeta temporal y revisada a lo sumo una vez por hora (ETag). Para publicar
+# una base nueva: gh release upload base bds/BD.xlsx --clobber -R HermesBV/SeriesMacro
 FILE_PATH = 'bds/BD.xlsx'
+BASE_RELEASE_URL = 'https://github.com/HermesBV/SeriesMacro/releases/download/base/BD.xlsx'
+BASE_CACHE_PATH = os.path.join(__import__('tempfile').gettempdir(), 'seriesmacro-base', 'BD.xlsx')
+BASE_REVISAR_CADA = 3600   # segundos entre consultas al release
 INDEX_PATH = 'bds/IndiceSeries.xlsx'
 LOGO_PATH = 'estetica/logo-iiep-macro.png'
 SOURCE_HEYMANN = "iiep"
@@ -318,27 +325,83 @@ def get_base64_image(image_path):
     return ""
 
 
+_BASE_LOCK = threading.Lock()
+
+
+def _bajar_base_del_release(destino):
+    """Baja la base del release si cambió (ETag); devuelve True si quedó un archivo usable en ``destino``."""
+    import requests
+    marca = destino + '.etag'
+    anterior = open(marca, encoding='utf-8').read().strip() if os.path.exists(marca) else ''
+    cabeceras = {'If-None-Match': anterior} if anterior and os.path.exists(destino) else {}
+    respuesta = requests.get(BASE_RELEASE_URL, headers=cabeceras, timeout=(15, 120), stream=True)
+    if respuesta.status_code == 304:
+        return True
+    respuesta.raise_for_status()
+    temporal = destino + '.descarga'
+    with open(temporal, 'wb') as archivo:
+        for bloque in respuesta.iter_content(1 << 20):
+            archivo.write(bloque)
+    with open(temporal, 'rb') as archivo:
+        if archivo.read(2) != b'PK' or os.path.getsize(temporal) < 1_000_000:
+            os.remove(temporal)
+            raise ValueError('el release no devolvió un .xlsx')
+    os.replace(temporal, destino)
+    with open(marca, 'w', encoding='utf-8') as archivo:
+        archivo.write(respuesta.headers.get('ETag', ''))
+    return True
+
+
+def base_path():
+    """Ruta de la base: la copia local si existe; si no, la del release (bajada y revisada cada hora).
+
+    Devuelve None si no hay ninguna: ``_load_metadata`` muestra el error. Si el release no responde y ya
+    había una copia bajada, se sigue usando esa.
+    """
+    if os.path.exists(FILE_PATH):
+        return FILE_PATH
+    destino = BASE_CACHE_PATH
+    revisada = destino + '.revisada'
+    if os.path.exists(destino) and os.path.exists(revisada):
+        import time
+        if time.time() - os.path.getmtime(revisada) < BASE_REVISAR_CADA:
+            return destino
+    with _BASE_LOCK:
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        try:
+            _bajar_base_del_release(destino)
+        except Exception as error:   # sin red o release caído: la copia anterior, si la hay
+            print(f'AVISO base: no se pudo revisar el release ({error})', flush=True)
+        if not os.path.exists(destino):
+            return None
+        with open(revisada, 'w', encoding='utf-8'):
+            pass
+        return destino
+
+
 def _database_version():
     """Devuelve una huella barata que cambia cuando se reemplaza la base.
 
     Sin base o índice devuelve None y ``_load_metadata`` muestra el error.
     """
-    if not (os.path.exists(FILE_PATH) and os.path.exists(INDEX_PATH)):
+    ruta = base_path()
+    if not (ruta and os.path.exists(INDEX_PATH)):
         return None
-    data_stat = os.stat(FILE_PATH)
+    data_stat = os.stat(ruta)
     index_stat = os.stat(INDEX_PATH)
     return data_stat.st_mtime_ns, data_stat.st_size, index_stat.st_mtime_ns, index_stat.st_size
 
 
 @st.cache_data
 def _load_metadata(database_version):
-    if not os.path.exists(FILE_PATH):
-        st.error(f"No se encontró el archivo en {FILE_PATH}.")
+    ruta = base_path()
+    if not ruta:
+        st.error(f"No se encontró la base: ni {FILE_PATH} ni la del release ({BASE_RELEASE_URL}).")
         return None
     if not os.path.exists(INDEX_PATH):
         st.error(f"No se encontró el índice en {INDEX_PATH}.")
         return None
-    with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file, \
+    with pd.ExcelFile(ruta, engine=EXCEL_ENGINE) as excel_file, \
             pd.ExcelFile(INDEX_PATH, engine=EXCEL_ENGINE) as index_file:
         df = _load_coded_metadata(index_file)
         if df is None:
@@ -402,7 +465,7 @@ def sort_subtopics(values):
 
 @st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_sheet_names(database_version):
-    with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file:
+    with pd.ExcelFile(base_path(), engine=EXCEL_ENGINE) as excel_file:
         return tuple(excel_file.sheet_names)
 
 
@@ -413,7 +476,7 @@ def load_sheet_names():
 @st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_data_sheets(sheet_names, database_version):
     names = [name for name in dict.fromkeys(sheet_names) if name]
-    return pd.read_excel(FILE_PATH, sheet_name=names, engine=EXCEL_ENGINE) if names else {}
+    return pd.read_excel(base_path(), sheet_name=names, engine=EXCEL_ENGINE) if names else {}
 
 
 def load_data_sheets(sheet_names):
@@ -423,7 +486,7 @@ def load_data_sheets(sheet_names):
 @st.cache_data(show_spinner=False)   # también la llama la precarga, fuera de una sesión
 def _load_heymann_data(database_version):
     """Obtiene la serie mensual bilateral con EE.UU. desde el inventario maestro."""
-    with pd.ExcelFile(FILE_PATH, engine=EXCEL_ENGINE) as excel_file:
+    with pd.ExcelFile(base_path(), engine=EXCEL_ENGINE) as excel_file:
         metadata = pd.read_excel(INDEX_PATH, sheet_name='Codificacion', engine=EXCEL_ENGINE)
         row = metadata.loc[
             metadata['Código fuente'].astype(str).str.strip().eq(SOURCE_HEYMANN)
@@ -514,7 +577,7 @@ def _full_database_archive(database_version):
     """Zip de la base completa; se arma una vez por versión y no en cada interacción."""
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.write(FILE_PATH, arcname='BD.xlsx')
+        archive.write(base_path(), arcname='BD.xlsx')
         archive.write(INDEX_PATH, arcname='IndiceSeries.xlsx')
     return output.getvalue()
 
