@@ -333,7 +333,7 @@ def main():
     else:
         view_macro.show(df_index)
 
-    st.markdown(f"""<div class="footer">Salieris de Heymann (2025) - <a href="https://github.com/HermesBV" target="_blank">GitHub/HermesBV</a></div>""", unsafe_allow_html=True)
+    st.markdown(f"""<div class="footer"><a href="https://github.com/HermesBV" target="_blank">GitHub/HermesBV</a></div>""", unsafe_allow_html=True)
 
 if __name__ == "__main__":
     main()
